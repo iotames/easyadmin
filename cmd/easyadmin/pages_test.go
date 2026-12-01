@@ -43,7 +43,11 @@ func manifestPageIDs(t *testing.T) []string {
 
 	seen := map[string]bool{}
 	var ids []string
-	for _, m := range easyadmin.BuiltinModules(system.New(database, httpapi.NewCatalog())) {
+	sysModule, err := system.New(database, httpapi.NewCatalog())
+	if err != nil {
+		t.Fatalf("装配系统模块失败: %v", err)
+	}
+	for _, m := range easyadmin.BuiltinModules(sysModule) {
 		for _, page := range m.Manifest().Pages {
 			if page.ID == "" {
 				continue

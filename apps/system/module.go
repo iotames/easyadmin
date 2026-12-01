@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/iotames/easyadmin/infra/conf"
@@ -46,6 +47,7 @@ type Module struct {
 	fileStorage    *storage.Local
 	taskCenter     *tasks.PersistedCenter
 	taskRegistry   *tasks.HandlerRegistry
+	disabledPages  map[string]bool
 }
 
 // ConfigLister 提供只读配置元数据（通常由 infra/conf.Manager 实现）。
@@ -71,11 +73,33 @@ func WithTasks(c *tasks.PersistedCenter, reg *tasks.HandlerRegistry) Option {
 	return func(m *Module) { m.taskCenter, m.taskRegistry = c, reg }
 }
 
+// WithDisabledPages 禁用指定内置页面：Manifest 与菜单不再包含这些 Page ID；
+// API 路由仍受权限保护，业务模块可登记新 Page ID 同路径替换入口。
+func WithDisabledPages(ids ...string) Option {
+	return func(m *Module) {
+		if m.disabledPages == nil {
+			m.disabledPages = map[string]bool{}
+		}
+		for _, id := range ids {
+			m.disabledPages[id] = true
+		}
+	}
+}
+
 // New 创建系统模块。catalog 用于按权限过滤菜单。
-func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
+func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) (*Module, error) {
 	m := &Module{}
 	for _, opt := range opts {
 		opt(m)
+	}
+	known := map[string]bool{}
+	for _, p := range pageDefs() {
+		known[p.ID] = true
+	}
+	for id := range m.disabledPages {
+		if !known[id] {
+			return nil, fmt.Errorf("system: 禁用了不存在的页面 %s", id)
+		}
 	}
 	m.sys = NewSystem(d, catalog, func() string {
 		if m.adminPassword == nil {
@@ -95,30 +119,40 @@ func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 		}
 		return *m.credentialKey
 	})
-	return m
+	return m, nil
 }
 
 // SetManifestSource 注入全部模块 Manifest 来源；须在 Start 前调用。
 func (m *Module) SetManifestSource(src ManifestSource) { m.manifestSource = src }
 
-// Manifest 声明系统页面与权限。
-func (Module) Manifest() module.Manifest {
-	return module.Manifest{
+// pageDefs 是内置页面清单的唯一声明源。
+func pageDefs() []module.PageMeta {
+	return []module.PageMeta{
+		{ID: "system.users", Title: "用户管理", Path: "/system/users", Menu: "系统", Order: 10, Perm: "system.user.read"},
+		{ID: "system.roles", Title: "角色管理", Path: "/system/roles", Menu: "系统", Order: 20, Perm: "system.role.read"},
+		{ID: "system.audit", Title: "审计日志", Path: "/system/audit", Menu: "系统", Order: 30, Perm: "system.audit.read"},
+		{ID: "system.config", Title: "配置中心", Path: "/system/config", Menu: "系统", Order: 40, Perm: "system.config.read"},
+		{ID: "system.tasks", Title: "任务中心", Path: "/system/tasks", Menu: "系统", Order: 50, Perm: "system.task.read"},
+		{ID: "system.files", Title: "文件管理", Path: "/system/files", Menu: "系统", Order: 60, Perm: "system.file.read"},
+		{ID: "system.servers", Title: "服务器管理", Path: "/system/servers", Menu: "系统", Order: 70, Perm: "system.server.read"},
+		{ID: "profile", Title: "个人资料", Path: "/profile", Order: 99},
+	}
+}
+
+// Manifest 声明系统页面与权限；禁用页面不进 Manifest（菜单与权限目录随之收敛）。
+func (m *Module) Manifest() module.Manifest {
+	base := module.Manifest{
 		ID:          "system",
 		Version:     "0.1.0",
 		Description: "内置用户、角色、权限与审计",
-		Pages: []module.PageMeta{
-			{ID: "system.users", Title: "用户管理", Path: "/system/users", Menu: "系统", Order: 10, Perm: "system.user.read"},
-			{ID: "system.roles", Title: "角色管理", Path: "/system/roles", Menu: "系统", Order: 20, Perm: "system.role.read"},
-			{ID: "system.audit", Title: "审计日志", Path: "/system/audit", Menu: "系统", Order: 30, Perm: "system.audit.read"},
-			{ID: "system.config", Title: "配置中心", Path: "/system/config", Menu: "系统", Order: 40, Perm: "system.config.read"},
-			{ID: "system.tasks", Title: "任务中心", Path: "/system/tasks", Menu: "系统", Order: 50, Perm: "system.task.read"},
-			{ID: "system.files", Title: "文件管理", Path: "/system/files", Menu: "系统", Order: 60, Perm: "system.file.read"},
-			{ID: "system.servers", Title: "服务器管理", Path: "/system/servers", Menu: "系统", Order: 70, Perm: "system.server.read"},
-			{ID: "profile", Title: "个人资料", Path: "/profile", Order: 99},
-		},
 		Permissions: permissionDefs(),
 	}
+	for _, p := range pageDefs() {
+		if !m.disabledPages[p.ID] {
+			base.Pages = append(base.Pages, p)
+		}
+	}
+	return base
 }
 
 // Declare 登记初始管理员口令配置。

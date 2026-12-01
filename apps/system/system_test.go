@@ -160,7 +160,10 @@ func newHTTP(t *testing.T, opts ...Option) (http.Handler, *Module) {
 	d := openTestDB(t)
 	router := httpapi.NewRouter()
 	catalog := httpapi.NewCatalog()
-	m := New(d, catalog, opts...)
+	m, err := New(d, catalog, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := m.Register(testReg{router, catalog}); err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +455,10 @@ func (f fakeManifests) Manifests() []module.Manifest { return f }
 func TestManifestPermissionsSyncedByModule(t *testing.T) {
 	d := openTestDB(t)
 	cat := httpapi.NewCatalog()
-	m := New(d, cat)
+	m, err := New(d, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.SetManifestSource(fakeManifests{
 		{ID: "console", Permissions: []module.PermissionMeta{{Code: "console.read", Name: "查看仪表盘"}}},
 		m.Manifest(),

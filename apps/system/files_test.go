@@ -21,7 +21,11 @@ func newFileTestSystem(t *testing.T) (*System, *storage.Local) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(d, httpapi.NewCatalog(), WithFileStorage(l)).sys, l
+	m, err := New(d, httpapi.NewCatalog(), WithFileStorage(l))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.sys, l
 }
 
 func multipartUpload(t *testing.T, name, content string) *http.Request {

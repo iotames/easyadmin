@@ -16,7 +16,7 @@
 | 2 | P05/STEP2_cli.md | CLI 子命令骨架：分发、退出码、version/doctor/dev/build，门面 RunArgs | 1 | 已实施 |
 | 3 | P05/STEP3_new.md | templates/app 脚手架与 new 命令（渲染、临时目录、构建校验、原子替换） | 2 | 已实施 |
 | 4 | P05/STEP4_module_add.md | module add 生成器与 manifest lint、webui/pages.js 同步 | 3 | 已实施 |
-| 5 | P05/STEP5_options_provider.md | 内置模块页面禁用/替换选项契约；storage 真实 Provider 示例 | 1 | 待实施 |
+| 5 | P05/STEP5_options_provider.md | 内置模块页面禁用/替换选项契约；storage 真实 Provider 示例 | 1 | 已实施 |
 | 6 | P05/STEP6_e2e_docs.md | examples/biz、端到端验证、文档同步与终验 | 2,3,4,5 | 待实施 |
 
 ## §2 执行期红线（自仓库法摘录，冲突时以仓库法原文为准）
@@ -33,3 +33,4 @@
 | 2026-12-01 | 智能体 | 2 | CLI 子命令骨架与退出码契约落地，全绿 |
 | 2026-12-01 | 智能体 | 3 | 模板与 new 命令落地，生成项目可 tidy+build，全绿 |
 | 2026-12-01 | 智能体 | 4 | module add 与 lint 落地，生成模块整项目构建测试全绿 |
+| 2026-12-01 | 智能体 | 5 | 页面禁用/替换契约落地，全量回归通过 |

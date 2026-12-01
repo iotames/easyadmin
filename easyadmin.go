@@ -42,8 +42,9 @@ const Version = "0.1.0-p03"
 
 // App 是单次装配的句柄：收集业务扩展，Run 时完成全部默认装配。
 type App struct {
-	modules []module.Module
-	assets  fs.FS
+	modules       []module.Module
+	assets        fs.FS
+	systemOptions []system.Option
 }
 
 // registrar 把 kernel 的模块登记契约桥接到 httpapi 的路由与元信息目录。
@@ -84,6 +85,12 @@ func (a *App) Use(mods ...module.Module) *App {
 // WithWebAssets 挂载业务 /assets/app/ 资源（含 webui/pages.js）。
 func (a *App) WithWebAssets(assets fs.FS) *App {
 	a.assets = assets
+	return a
+}
+
+// DisableSystemPages 禁用指定内置系统页面；Page ID 全集见 apps/system pageDefs。
+func (a *App) DisableSystemPages(ids ...string) *App {
+	a.systemOptions = append(a.systemOptions, system.WithDisabledPages(ids...))
 	return a
 }
 
@@ -178,8 +185,14 @@ func run(args []string, parent context.Context, app *App) error {
 	if err != nil {
 		return fmt.Errorf("装配调度器: %w", err)
 	}
-	sysModule := system.New(database, catalog, system.WithConfig(manager),
-		system.WithFileStorage(fileStore), system.WithTasks(persisted, taskRegistry))
+	sysModule, err := system.New(database, catalog, append([]system.Option{
+		system.WithConfig(manager),
+		system.WithFileStorage(fileStore),
+		system.WithTasks(persisted, taskRegistry),
+	}, app.systemOptions...)...)
+	if err != nil {
+		return fmt.Errorf("装配系统模块: %w", err)
+	}
 	modules := append(BuiltinModules(sysModule), app.modules...)
 
 	runtime, err := kernelapp.New(kernelapp.Options{Name: "easyadmin", Version: Version, Modules: modules})

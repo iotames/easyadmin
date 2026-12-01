@@ -11,7 +11,10 @@ import (
 func newServerTestSystem(t *testing.T, key string) *System {
 	t.Helper()
 	d := openTestDB(t)
-	m := New(d, nil)
+	m, err := New(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.credentialKey = &key
 	m.sys.servers = NewServerService(m.sys.store, func() string { return key })
 	return m.sys

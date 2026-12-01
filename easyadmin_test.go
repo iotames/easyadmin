@@ -72,3 +72,15 @@ func TestNewRegistrarBridge(t *testing.T) {
 		t.Fatalf("路由未生效: %d", rec.Code)
 	}
 }
+
+// TestPageReplacementSamePath 验证替换语义：禁用内置页后，业务模块以新 Page ID 登记同路径可行。
+func TestPageReplacementSamePath(t *testing.T) {
+	catalog := httpapi.NewCatalog()
+	reg := NewRegistrar(httpapi.NewRouter(), catalog)
+	if err := reg.RegisterPage(module.PageMeta{ID: "profile", Title: "个人资料", Path: "/profile"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.RegisterPage(module.PageMeta{ID: "biz.profile", Title: "业务资料", Path: "/profile"}); err != nil {
+		t.Fatalf("同路径新 Page ID 应可登记（替换语义）: %v", err)
+	}
+}
