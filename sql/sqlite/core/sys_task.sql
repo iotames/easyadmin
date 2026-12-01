@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS sys_task (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_no TEXT NOT NULL UNIQUE,
+  parent_no TEXT NULL,
+  attempt_no INTEGER NOT NULL DEFAULT 1,
+  retry_of_no TEXT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL,
+  progress_current INTEGER NOT NULL DEFAULT 0,
+  progress_total INTEGER NOT NULL DEFAULT 0,
+  result_text TEXT NOT NULL DEFAULT '',
+  error_code TEXT NOT NULL DEFAULT '',
+  error_text TEXT NOT NULL DEFAULT '',
+  data_bytes INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  started_at DATETIME NULL,
+  finished_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  FOREIGN KEY(parent_no) REFERENCES sys_task(task_no),
+  FOREIGN KEY(retry_of_no) REFERENCES sys_task(task_no)
+);

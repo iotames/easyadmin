@@ -1,0 +1,299 @@
+package tasks
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+// 持久化任务状态（与 DATA_DICT sys_task 枚举一致）。内存 Center 的 done 在落库时映射为 success。
+type PersistStatus string
+
+const (
+	PersistPending     PersistStatus = "pending"
+	PersistRunning     PersistStatus = "running"
+	PersistSuccess     PersistStatus = "success"
+	PersistFailed      PersistStatus = "failed"
+	PersistCancelled   PersistStatus = "cancelled"
+	PersistSkipped     PersistStatus = "skipped"
+	PersistInterrupted PersistStatus = "interrupted"
+)
+
+// TaskRecord 持久化任务记录。
+type TaskRecord struct {
+	TaskNo     string
+	ParentNo   string
+	AttemptNo  int64
+	RetryOfNo  string
+	Kind       string
+	Title      string
+	Status     PersistStatus
+	CreatedBy  string
+	ResultText string
+	ErrorCode  string
+	ErrorText  string
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+	CreatedAt  time.Time
+}
+
+// TaskFilter 查询过滤（零值 = 不过滤）。
+type TaskFilter struct {
+	Kind       string
+	Status     string
+	CreatedBy  string
+	CreatedMin *time.Time
+	CreatedMax *time.Time
+	Offset     int
+	Limit      int // <=0 时取默认 50，上限 200
+}
+
+// PersistStore 任务持久化存储接口。实现必须保证：Insert 后 MarkRunning/Finish 按状态机推进，
+// 非法迁移返回错误；进度与日志写入失败不致命（执行层吞错继续），终态写入失败必须报给调用方。
+type PersistStore interface {
+	InsertTask(ctx context.Context, rec TaskRecord) error
+	DeleteTask(ctx context.Context, taskNo string) error // 仅用于提交失败回滚 pending 记录
+	MarkRunning(ctx context.Context, taskNo string, at time.Time) error
+	FinishTask(ctx context.Context, taskNo string, status PersistStatus, resultText, errCode, errText string, at time.Time) error
+	MarkInterrupted(ctx context.Context, taskNo string, reason string, at time.Time) error
+	GetTask(ctx context.Context, taskNo string) (TaskRecord, error)
+	ListTasks(ctx context.Context, filter TaskFilter) ([]TaskRecord, int, error)
+	AppendLog(ctx context.Context, taskNo string, level, message string, at time.Time) error
+}
+
+// Handler 注册的持久化任务类型：kind 是稳定标识，payload 经参数传入不落库（任务记录只存脱敏摘要）。
+type Handler struct {
+	Kind      string // 稳定任务类型标识（小写下划线）
+	Title     string // 展示标题
+	Retryable bool   // 业务幂等且明确允许重试；非幂等任务重启后只收口 interrupted
+	Run       RunFn
+}
+
+// HandlerRegistry kind 注册表（装配期显式注册，禁止运行时扫描）。
+type HandlerRegistry struct {
+	mu       sync.RWMutex
+	handlers map[string]Handler
+}
+
+func NewHandlerRegistry() *HandlerRegistry { return &HandlerRegistry{handlers: map[string]Handler{}} }
+
+// Register 幂等注册（同 kind 后者覆盖，装配期唯一入口）。
+func (r *HandlerRegistry) Register(h Handler) error {
+	h.Kind = strings.ToLower(strings.TrimSpace(h.Kind))
+	if h.Kind == "" || h.Title == "" || h.Run == nil {
+		return fmt.Errorf("任务 handler %q 不完整（kind/title/run 必填）", h.Kind)
+	}
+	if strings.ContainsFunc(h.Kind, func(c rune) bool { return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') }) {
+		return fmt.Errorf("任务 kind %q 不合法：只允许小写字母、数字与下划线", h.Kind)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.handlers[h.Kind] = h
+	return nil
+}
+
+func (r *HandlerRegistry) Get(kind string) (Handler, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	h, ok := r.handlers[strings.ToLower(strings.TrimSpace(kind))]
+	return h, ok
+}
+
+// SubmitReq 提交持久化任务。
+type SubmitReq struct {
+	Kind           string
+	CreatedBy      string // 触发者：用户名 / scheduler:<name> / system
+	PayloadSummary string // 脱敏摘要（进入任务标题或日志，不得含秘密）
+}
+
+// ErrBusyPersist 提交撞互斥：pending 记录已回滚，调用方（API 层）应返回 409。
+var ErrBusyPersist = errors.New("任务互斥冲突")
+
+// PersistedCenter 内存 Center 的持久化外壳：任务执行机制复用 Center，本层只负责
+// 状态落库（pending→running→终态）、启动收口 interrupted 与按 kind 重试。
+type PersistedCenter struct {
+	center   *Center
+	store    PersistStore
+	handlers *HandlerRegistry
+	mu       sync.Mutex
+	ids      map[string]string // task_no → Center 内存任务 ID
+}
+
+func NewPersistedCenter(center *Center, store PersistStore, handlers *HandlerRegistry) *PersistedCenter {
+	return &PersistedCenter{center: center, store: store, handlers: handlers, ids: map[string]string{}}
+}
+
+// Submit 提交并立即落 pending 记录；ErrBusy 时回滚记录并返回 ErrBusyPersist。
+func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, error) {
+	h, ok := p.handlers.Get(req.Kind)
+	if !ok {
+		return "", fmt.Errorf("任务类型 %q 未注册", req.Kind)
+	}
+	createdBy := strings.TrimSpace(req.CreatedBy)
+	if createdBy == "" {
+		createdBy = "system"
+	}
+	taskNo, err := newTaskNo()
+	if err != nil {
+		return "", err
+	}
+	title := h.Title
+	if s := strings.TrimSpace(req.PayloadSummary); s != "" {
+		title = title + "：" + s
+	}
+	now := time.Now().UTC()
+	rec := TaskRecord{TaskNo: taskNo, AttemptNo: 1, Kind: h.Kind, Title: title,
+		Status: PersistPending, CreatedBy: createdBy, CreatedAt: now}
+	if err := p.store.InsertTask(ctx, rec); err != nil {
+		return "", fmt.Errorf("任务记录落库失败: %w", err)
+	}
+	// Center 的互斥标签沿用 CreatedBy；kind 级互斥即同 kind 串行，与现行任务页互斥规则一致。
+	centerID, err := p.center.Submit(Spec{CreatedBy: h.Kind, Title: title, Run: p.wrap(taskNo, h)})
+	if err != nil {
+		var busy *ErrBusy
+		if errors.As(err, &busy) {
+			_ = p.store.DeleteTask(ctx, taskNo) // 回滚 pending 记录：撞互斥不产生任务记录
+			return "", ErrBusyPersist
+		}
+		_ = p.store.FinishTask(ctx, taskNo, PersistFailed, "", "TASK_SUBMIT_FAILED", err.Error(), time.Now().UTC())
+		return "", err
+	}
+	p.mu.Lock()
+	p.ids[taskNo] = centerID
+	p.mu.Unlock()
+	return taskNo, nil
+}
+
+// wrap 包裹执行体：pending→running→终态落库；进度与日志经节流写入。
+func (p *PersistedCenter) wrap(taskNo string, h Handler) RunFn {
+	return func(ctx context.Context, setProgress SetProgressFn) error {
+		started := time.Now().UTC()
+		if err := p.store.MarkRunning(ctx, taskNo, started); err != nil {
+			return fmt.Errorf("任务启动落库失败: %w", err)
+		}
+		var lastLog time.Time
+		progressFn := func(pr *Progress) {
+			setProgress(pr)
+			if time.Since(lastLog) >= 2*time.Second && pr != nil && pr.Text != "" {
+				lastLog = time.Now()
+				_ = p.store.AppendLog(ctx, taskNo, "info", pr.Text, time.Now().UTC())
+			}
+		}
+		runErr := h.Run(ctx, progressFn)
+		now := time.Now().UTC()
+		switch {
+		case runErr != nil:
+			err := p.store.FinishTask(ctx, taskNo, PersistFailed, "", "TASK_FAILED", runErr.Error(), now)
+			if err != nil {
+				return fmt.Errorf("任务终态落库失败: %w", err)
+			}
+			return runErr
+		case ctx.Err() != nil: // 取消信号先于自然结束生效：与 Center 的取消裁定一致
+			err := p.store.FinishTask(ctx, taskNo, PersistCancelled, "", "", "", now)
+			if err != nil {
+				return fmt.Errorf("任务终态落库失败: %w", err)
+			}
+			return context.Canceled
+		default:
+			err := p.store.FinishTask(ctx, taskNo, PersistSuccess, "完成", "", "", now)
+			if err != nil {
+				return fmt.Errorf("任务终态落库失败: %w", err)
+			}
+			return nil
+		}
+	}
+}
+
+// RecoverInterrupted 启动收口：把持久层遗留的 running/pending 记录标记 interrupted
+// （进程重启后内存执行现场必然丢失；pending 是提交后未及执行的残记录，一并收口防止永久悬挂）。
+func (p *PersistedCenter) RecoverInterrupted(ctx context.Context) error {
+	records, _, err := p.store.ListTasks(ctx, TaskFilter{Status: string(PersistRunning), Limit: 500})
+	if err != nil {
+		return err
+	}
+	pending, _, err := p.store.ListTasks(ctx, TaskFilter{Status: string(PersistPending), Limit: 500})
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, rec := range append(records, pending...) {
+		if err := p.store.MarkInterrupted(ctx, rec.TaskNo, "进程重启，执行现场不保留", now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Retry 对终态任务创建新尝试：仅注册为可重试（业务幂等）的 kind；新 task_no、attempt_no 递增、
+// retry_of_no 回指前次。payload 由调用方重新提供，不从旧记录恢复执行现场。
+func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary string) (string, error) {
+	prev, err := p.store.GetTask(ctx, taskNo)
+	if err != nil {
+		return "", err
+	}
+	h, ok := p.handlers.Get(prev.Kind)
+	if !ok {
+		return "", fmt.Errorf("任务类型 %q 未注册", prev.Kind)
+	}
+	if !h.Retryable {
+		return "", fmt.Errorf("任务类型 %q 不允许重试（未注册为幂等可重试）", prev.Kind)
+	}
+	if prev.Status != PersistFailed && prev.Status != PersistInterrupted && prev.Status != PersistCancelled {
+		return "", fmt.Errorf("任务 %s 状态 %s 不可重试（仅失败/中断/取消可重试）", taskNo, prev.Status)
+	}
+	newNo, err := newTaskNo()
+	if err != nil {
+		return "", err
+	}
+	title := h.Title
+	if s := strings.TrimSpace(payloadSummary); s != "" {
+		title = title + "：" + s
+	}
+	rec := TaskRecord{TaskNo: newNo, ParentNo: prev.ParentNo, AttemptNo: prev.AttemptNo + 1,
+		RetryOfNo: prev.TaskNo, Kind: prev.Kind, Title: title, Status: PersistPending,
+		CreatedBy: prev.CreatedBy, CreatedAt: time.Now().UTC()}
+	if err := p.store.InsertTask(ctx, rec); err != nil {
+		return "", fmt.Errorf("重试任务落库失败: %w", err)
+	}
+	centerID, err := p.center.Submit(Spec{CreatedBy: prev.Kind, Title: title, Run: p.wrap(newNo, h)})
+	if err != nil {
+		var busy *ErrBusy
+		if errors.As(err, &busy) {
+			_ = p.store.DeleteTask(ctx, newNo)
+			return "", ErrBusyPersist
+		}
+		_ = p.store.FinishTask(ctx, newNo, PersistFailed, "", "TASK_SUBMIT_FAILED", err.Error(), time.Now().UTC())
+		return "", err
+	}
+	p.mu.Lock()
+	p.ids[newNo] = centerID
+	p.mu.Unlock()
+	return newNo, nil
+}
+
+// Cancel 取消持久化任务（按 task_no 转发到内存 Center）。
+func (p *PersistedCenter) Cancel(taskNo string) (Task, string, bool) {
+	p.mu.Lock()
+	id := p.ids[taskNo]
+	p.mu.Unlock()
+	if id == "" {
+		return Task{}, "", false
+	}
+	return p.center.Cancel(id)
+}
+
+func (p *PersistedCenter) Center() *Center { return p.center }
+
+// newTaskNo 生成全局唯一任务号：UTC 时间戳 + 8 字节随机（跨重启不重复）。
+func newTaskNo() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("生成任务号失败: %w", err)
+	}
+	return time.Now().UTC().Format("20060102150405") + "-" + hex.EncodeToString(b[:]), nil
+}

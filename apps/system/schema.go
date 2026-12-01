@@ -16,6 +16,8 @@ var coreTables = []db.TableSpec{
 	{Table: "sys_user_role", CreateScript: "sqlite/core/sys_user_role.sql"},
 	{Table: "sys_session", CreateScript: "sqlite/core/sys_session.sql", IndexScript: "sqlite/core/sys_session_idx.sql"},
 	{Table: "sys_audit_log", CreateScript: "sqlite/core/sys_audit_log.sql", IndexScript: "sqlite/core/sys_audit_log_idx.sql"},
+	{Table: "sys_task", CreateScript: "sqlite/core/sys_task.sql", IndexScript: "sqlite/core/sys_task_idx.sql"},
+	{Table: "sys_task_log", CreateScript: "sqlite/core/sys_task_log.sql", IndexScript: "sqlite/core/sys_task_log_idx.sql"},
 }
 
 // CoreSource 返回系统核心结构脚本源。

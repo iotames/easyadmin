@@ -180,11 +180,10 @@ func ParseCreateTable(ddl string) ([]ColumnDef, error) {
 		if part == "" {
 			continue
 		}
-		first, rest := cutToken(part)
-		key := strings.ToUpper(first)
-		if tableConstraintKeywords[key] {
+		if tableConstraintKey(part) != "" {
 			continue // 表级约束行
 		}
+		first, rest := cutToken(part)
 		cols = append(cols, parseColumnDef(strings.Trim(first, "`\""), rest, part))
 	}
 	if len(cols) == 0 {
@@ -246,12 +245,12 @@ func ParseTableKeyColumns(ddl string) map[string]bool {
 	out := map[string]bool{}
 	for _, part := range splitTopLevel(block, ',') {
 		part = strings.TrimSpace(part)
-		first, rest := cutToken(part)
-		key := strings.ToUpper(first)
+		key := tableConstraintKey(part)
 		if key != "PRIMARY" && key != "UNIQUE" && key != "CONSTRAINT" {
 			continue // 仅表级主键/唯一约束（KEY/INDEX 为纯索引，CHECK/EXCLUDE/FOREIGN 与列缺失无关）
 		}
 		if key == "CONSTRAINT" {
+			_, rest := cutToken(part)
 			// CONSTRAINT <name> PRIMARY KEY(...)/UNIQUE(...)：看约束类型关键字。
 			// 词边界匹配：CHECK 约束名含 UNIQUE/PRIMARY 字样（如 chk_unique_entry）不误判为键约束。
 			if !constraintKeyRe.MatchString(rest) {
@@ -303,6 +302,18 @@ func ParseTableKeyColumns(ddl string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// tableConstraintKey 判定片段是否表级约束，返回约束关键字（空串=列定义）。
+// 兼容「UNIQUE(a,b)」等无空格写法：不能只按首个空白 token 判断（UNIQUE(task_no, 会被切成一个 token）。
+func tableConstraintKey(part string) string {
+	up := strings.ToUpper(part)
+	for _, kw := range []string{"CONSTRAINT", "PRIMARY", "UNIQUE", "KEY", "INDEX", "CHECK", "EXCLUDE", "FOREIGN"} {
+		if up == kw || strings.HasPrefix(up, kw+" ") || strings.HasPrefix(up, kw+"(") {
+			return kw
+		}
+	}
+	return ""
 }
 
 // parseColumnDef 解析单列定义（name 已剥离；rest 为列名后的剩余文本；raw 为原始文本）。

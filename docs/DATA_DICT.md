@@ -220,7 +220,7 @@
 | `success` | 成功 | 是 |
 | `failed` | 失败 | 是 |
 | `cancelled` | 人工取消 | 是 |
-| `skipped` | 撞并发跳过 | 是 |
+| `skipped` | 调度跳过（触发时上轮任务未收口，或调度提交失败需留审计痕迹）；仅由调度器持久化适配层产生，人工提交撞互斥不产生任务记录、由 API 返回 409 | 是 |
 | `interrupted` | 进程退出后发现未完成并被收口 | 是 |
 
 索引：
@@ -236,6 +236,7 @@
 - `pending` / `running` 任务永不被清理；
 - 进程启动发现遗留 `running` 时，标记 `interrupted`，不声称恢复执行现场；
 - 当前 `infra/tasks` 的 `done` 映射为持久化 `success`；`pending`、`skipped`、`interrupted` 由持久化执行/恢复适配层定义，不代表现有内存 API 已提供这些状态；
+- 人工提交撞互斥（ErrBusy）不落任务记录，API 返回 409；`skipped` 只来自调度适配层；
 - 每次重试创建新的 `task_no`，`attempt_no` 递增，`retry_of_no` 指向前一次尝试；`parent_no` 只表示业务父子任务；
 - 终态保留期由配置决定。
 
@@ -399,7 +400,7 @@ CREATE TABLE sys_datasource (
 | 字段 | 类型 | 约束 | 说明 |
 |---|---|---|---|
 | `id` | 自增主键 | PK | 主键 |
-| `object_key` | 短字符串(512) | NOT NULL, UNIQUE | 存储对象 key |
+| `object_key` | 短字符串(512) | NOT NULL | 存储对象 key（内容寻址派生，多记录可同指一物理对象，不做 UNIQUE） |
 | `original_name` | 短字符串(255) | NOT NULL | 原始文件名 |
 | `mime_type` | 短字符串(128) | NOT NULL DEFAULT '' | MIME |
 | `size` | BIGINT | NOT NULL | 字节数 |
@@ -411,16 +412,18 @@ CREATE TABLE sys_datasource (
 
 索引：
 
-- `UNIQUE(object_key)`
-- `UNIQUE(sha256)`
 - `INDEX(created_at)`
 - `INDEX(deleted_at)`
+- `INDEX(object_key)`
+- `INDEX(sha256)`
 
 规则：
 
 - 下载必须经鉴权路由；
 - 删除先软删，物理清理由任务执行；
-- 物理删除前确认无业务引用。
+- 记录是逻辑文件，物理内容按内容寻址（object key 由 sha256 派生）；同一内容的物理对象只存一份，多个逻辑记录可指向同一 object key；object_key/sha256 不做 UNIQUE，物理唯一性由存储层保证；
+- 业务模块引用文件统一保存 sys_file.id，不得绕过 sys_file 保存路径或内容副本；sys_file 行即引用账本，某 object key 下不存在任何未删除记录且软删记录超过保留期时，清理物理内容并物理清除相关记录；
+- 软删后同内容重传走正常新记录插入，物理对象复用不冲突。
 
 ## 7. 结构同步与迁移
 

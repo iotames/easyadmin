@@ -4,8 +4,8 @@
 
 ## 1. 实施前检查
 
-- [ ] P04 DESIGN_PLAN 已获用户明确确认并标记 APPROVED。
-- [ ] P03 已 ACCEPTED，遗留问题已评估。
+- [x] P04 DESIGN_PLAN 已获用户明确确认并标记 APPROVED。
+- [x] P03 已 ACCEPTED，遗留问题已评估。
 - [ ] 用户已另行明确授权 P04 开工。
 - [ ] 当前仓库代码、目录、依赖版本和测试入口已重新检查。
 - [ ] 本期 API/配置/数据/权限/菜单/页面契约影响已列明。
@@ -13,16 +13,17 @@
 
 ## 2. 实施步骤
 
-1. **复用并扩展任务中心**：审计现有 Center、状态类型、并发互斥、取消和终态保留；先定义持久化 Store 接口和状态映射，不复制另一个 Center。
-2. **任务持久化**：提交/开始/进度/日志/终态的原子边界；增加 kind+payload handler 注册和 attempt/retry 语义。
-3. **恢复协议**：启动将遗留 running 标记 interrupted；仅幂等且明确注册的任务允许新建一次尝试（新 task_no、attempt_no 递增、retry_of_no 追溯前次），禁止宣称从闭包中断点恢复。
-4. **Scheduler SQL Store**：复用现有 Scheduler/Store 接口；按 DATA_DICT 唯一 sys_schedule schema 实现 SQL Store，处理 task 与 schedule 双写一致性。
-5. **可控时钟调度回归**：扫描、漏跑、skip 记账、活动任务防重和 Store 故障测试。
-6. 实现本地 Storage 原子写入、内容哈希、元数据、软删除、鉴权下载和安全清理。
-7. 实现 Server 管理 Repository/API/UI，凭据加密与 known_hosts 安全验证复用 infra/credential。
-8. 明确 Application Log reader/索引来源；没有真实数据来源的日志类型不得开放查询页面。
-9. 建立 tasks/schedules/logs/audit/files/servers/info 运维模块与页面。
-10. 加入保留期清理、失败告警、资源关闭和 graceful shutdown 测试。
+1. **组合根接线**：在 cmd/easyadmin 显式装配 infra/tasks、infra/scheduler、infra/credential（依赖注入、生命周期、配置声明），这是复用现有资产的前置条件。
+2. **复用并扩展任务中心**：审计现有 Center、状态类型、并发互斥、取消和终态保留；先定义持久化 Store 接口和状态映射，不复制另一个 Center。
+3. **任务持久化**：提交/开始/进度/日志/终态的原子边界；增加 kind+payload handler 注册和 attempt/retry 语义。
+4. **恢复协议**：启动将遗留 running 标记 interrupted；仅幂等且明确注册的任务允许新建一次尝试（新 task_no、attempt_no 递增、retry_of_no 追溯前次），禁止宣称从闭包中断点恢复。
+5. **Scheduler SQL Store**：复用现有 Scheduler/Store 接口；按 DATA_DICT 唯一 sys_schedule schema 实现 SQL Store，处理 task 与 schedule 双写一致性；skipped 仅由调度适配层产生，人工提交撞互斥返回 409。
+6. **可控时钟调度回归**：扫描、漏跑、skip 记账、活动任务防重和 Store 故障测试。
+7. 实现本地 Storage 原子写入、内容哈希、元数据、软删除、鉴权下载和安全清理；物理清理以 sys_file 记录为唯一引用账本（按 object key 聚合判定）。
+8. 实现 Server 管理 Repository/API/UI，凭据加密与 known_hosts 安全验证复用 infra/credential。
+9. 明确 Application Log reader/索引来源；没有真实数据来源的日志类型不得开放查询页面。
+10. 建立 tasks/schedules/logs/audit/files/servers/info 运维模块与页面。
+11. 加入保留期清理、失败告警、资源关闭和 graceful shutdown 测试。
 
 ## 3. 主要修改文件/目录
 

@@ -1,6 +1,6 @@
 # P04 设计计划：运营能力
 
-> 状态：PROPOSED（待用户评审；未批准前不得进入本期实施）。
+> 状态：APPROVED（2026-12-01 经用户审核确认定稿；实施仍须另行获得明确开工授权）。
 
 ## 1. OGSM 与目标
 
@@ -22,6 +22,7 @@
 | 凭据能力 | infra/credential/credential.go | AES-GCM、SSH 测试/别名/隧道已存在；服务器管理存储/UI 尚未交付 |
 | 数据库基础 | infra/db/ | 可复用连接、DDL/Catalog/Diff 等能力；本期要核验而非重写 DB 管理器 |
 | 存储 | 当前仓库尚无 infra/storage | 本期新建本地文件驱动与受控对象元数据 |
+| 组合根接线 | cmd/easyadmin/main.go 的 builtinModules 仅装配 console 与 system | infra/tasks、infra/scheduler、infra/credential 均未接入运行时；本期第一步必须完成组合根装配（依赖注入、生命周期、配置声明），这是复用上述资产的前置条件 |
 
 ## 3. 本期范围
 
@@ -59,6 +60,8 @@
 - Scheduler 使用唯一 sys_schedule 数据模型；config_key 是启停唯一真源，不额外加 enabled 列；周期同样不落库，由 plan_key 配置或注册 Plan 解析。
 - Scheduler 的 pending_task_id 必须引用真实可查询的任务记录；Task Store 和 Scheduler Store 的更新顺序、事务边界及孤儿清理策略必须在实现设计中明确。
 - 文件元数据与文件内容分离；对象 key 由服务端产生；所有下载经过权限检查。
+- sys_file 记录是文件引用的唯一账本：业务模块引用文件必须保存 sys_file.id，不得绕过 sys_file 保存路径或内容副本；物理内容按内容寻址去重，删除与清理只依据 sys_file 记录状态判定（详见 6.4）。
+- 提交撞互斥（Center 返回 ErrBusy）不产生任务记录，API 层返回 409 冲突；任务级 skipped 状态仅由调度器持久化适配层产生（触发时上轮任务未收口，或调度提交失败需留审计痕迹时落一条 skipped 记录），人工提交永不产生 skipped 任务。
 - 日志语义区分 Application、Access、Audit、Task；没有真实 reader/index 的日志类型不得展示“可查询”页面。
 
 ## 6. 数据结构（本期独立设计契约）
@@ -123,7 +126,7 @@
 | 字段 | 类型/约束 | 含义 |
 |---|---|---|
 | id | 自增主键 | 文件记录 ID |
-| object_key | VARCHAR(512) UNIQUE NOT NULL | 服务端生成的对象 key |
+| object_key | VARCHAR(512) NOT NULL | 服务端生成的对象 key（内容寻址派生，多记录可同指一物理对象，不做 UNIQUE） |
 | original_name | VARCHAR(255) NOT NULL | 展示名 |
 | mime_type | VARCHAR(128) NOT NULL DEFAULT '' | MIME |
 | size | BIGINT NOT NULL | 字节数 |
@@ -133,7 +136,12 @@
 | created_at | TIMESTAMP NOT NULL | 上传时间 |
 | deleted_at | TIMESTAMP NULL | 软删除时间 |
 
-约束：对象 key 不含用户路径；下载鉴权；删除先软删，物理清理需验证无业务引用。
+约束与去重/引用模型：
+
+- 记录是逻辑文件，物理内容按内容寻址（object key 由 sha256 派生）；同一内容的物理对象只存一份，多个逻辑记录可指向同一 object key。因此 object_key 与 sha256 在表上只建普通索引，不做 UNIQUE——物理唯一性由存储层保证，数据库层不重复裁决。
+- 引用账本规则：业务模块引用文件统一保存 sys_file.id；sys_file 行即引用登记，物理清理只看记录状态——某 object key 下不存在任何未删除记录且软删记录超过保留期时，删除物理内容并物理清除相关记录；业务行删除不会误删内容（清理方向安全），需要删除时由文件 API 软删记录。
+- 软删后同内容重传走正常新记录插入（物理对象因内容寻址仍然复用，不冲突）。
+- 对象 key 不含用户路径；下载鉴权。
 
 ### 6.5 sys_server（SSH 服务器凭据记录）
 
@@ -210,11 +218,11 @@ CREATE INDEX idx_sys_task_log_created_at ON sys_task_log(created_at);
 
 CREATE TABLE sys_file (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  object_key VARCHAR(512) NOT NULL UNIQUE,
+  object_key VARCHAR(512) NOT NULL,
   original_name VARCHAR(255) NOT NULL,
   mime_type VARCHAR(128) NOT NULL DEFAULT '',
   size BIGINT NOT NULL,
-  sha256 VARCHAR(64) NOT NULL UNIQUE,
+  sha256 VARCHAR(64) NOT NULL,
   driver VARCHAR(32) NOT NULL DEFAULT 'local',
   created_by BIGINT NULL,
   created_at TIMESTAMP NOT NULL,
@@ -223,6 +231,8 @@ CREATE TABLE sys_file (
 
 CREATE INDEX idx_sys_file_created_at ON sys_file(created_at);
 CREATE INDEX idx_sys_file_deleted_at ON sys_file(deleted_at);
+CREATE INDEX idx_sys_file_object_key ON sys_file(object_key);
+CREATE INDEX idx_sys_file_sha256 ON sys_file(sha256);
 
 CREATE TABLE sys_server (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -291,10 +301,12 @@ sys_schedule 的 SQL 见 DATA_DICT.md §4.3，避免复制第二套表定义。�
 - 任务持久化不能序列化执行闭包；重启恢复必须采用 interrupted + opt-in retry 语义。
 - task 与 scheduler 两套 Store 的双写一致性需要事务或 reconciliation，未解决前不可宣称无丢失。
 - sys_server 字段须与 DATA_DICT.md §5.1 一致；sys_datasource 不纳入本期。
+- 评审备注：sys_task.created_by 用 VARCHAR 容纳 scheduler/system 来源；审计表采用 actor_id + actor_name 快照模式，后续可在不破坏兼容前提下评估统一口径，本期不强制。
+- 评审备注：sys_server.key_path 沿用 infra/credential 现有语义（宿主机文件路径、~ 展开、读取失败明确报错、内容不回显）；实现时需决定是否限制路径来源（如仅允许受控目录），不得把任意路径读取纳入安全边界。
 - 本期 DESIGN_PLAN 需用户明确确认；IMPL_PLAN 后置校准；实施需另获明确开工授权。
 
 ## 11. 设计确认记录
 
 | 日期 | 评审人 | 结论 | 需调整事项 |
 |---|---|---|---|
-| 待评审 | 待确认 | PROPOSED | P04 尚未获确认；任务恢复语义须重点评审 |
+| 2026-12-01 | 用户（经代理三轮核对：设计↔宪法、设计↔代码现状、设计↔数据字典交叉一致） | APPROVED | 无 |
