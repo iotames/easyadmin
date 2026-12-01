@@ -14,7 +14,7 @@
 | # | STEP | 内容 | 依赖 | 状态 |
 |---|------|------|------|------|
 | 1 | P04/STEP1_task_persist.md | sys_task/sys_task_log 结构 + 任务持久化与恢复协议 | — | 已实施 |
-| 2 | P04/STEP2_scheduler_sql.md | Scheduler SQL Store 与双写一致性 | 1 | 待实施 |
+| 2 | P04/STEP2_scheduler_sql.md | Scheduler SQL Store 与双写一致性 | 1 | 已实施 |
 | 3 | P04/STEP3_storage_files.md | 本地存储与 sys_file 文件服务 | 1 | 待实施 |
 | 4 | P04/STEP4_servers.md | SSH 服务器管理（sys_server + infra/credential） | 3 | 待实施 |
 | 5 | P04/STEP5_ops_ui_cleanup.md | 运维 API/UI、日志查询、清理与文档同步、终验 | 1-4 | 待实施 |
@@ -29,3 +29,4 @@
 | 日期 | 执行者 | STEP | 结果 |
 |---|---|---|---|
 | 2026-12-01 | Codex | STEP1 | 任务持久化适配落地；顺带修复 infra/db 表级 UNIQUE(a,b) 解析缺陷（schema_parse + 回归测试） |
+| 2026-12-01 | Codex | STEP2 | Scheduler SQL Store 落地（Enabled 按配置实时计算）；双写接线归 STEP5 组合根 |
