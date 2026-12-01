@@ -1,15 +1,10 @@
-// EasyAdmin 唯一组合根 CLI 入口：装配收敛到根包门面，本文件只做进程启动。
+// EasyAdmin 唯一组合根 CLI 入口：子命令分发与进程退出码。
 package main
 
 import (
-	"context"
-	"log"
-
-	"github.com/iotames/easyadmin"
+	"os"
 )
 
 func main() {
-	if err := easyadmin.New().Run(context.Background()); err != nil {
-		log.Fatalf("easyadmin 退出: %v", err)
-	}
+	os.Exit(runCLI(os.Args[1:]))
 }

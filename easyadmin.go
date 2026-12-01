@@ -90,7 +90,12 @@ func (a *App) WithWebAssets(assets fs.FS) *App {
 // Run 完成配置加载、数据库打开、模块登记、HTTP 监听与优雅停机。
 // 命令行参数取 os.Args[1:]（conf 支持 --listen、--data-dir 等）。
 func (a *App) Run(ctx context.Context) error {
-	return run(os.Args[1:], ctx, a)
+	return a.RunArgs(ctx, os.Args[1:])
+}
+
+// RunArgs 与 Run 相同，但显式给定配置参数，供 CLI 子命令分发调用。
+func (a *App) RunArgs(ctx context.Context, args []string) error {
+	return run(args, ctx, a)
 }
 
 // confRegistrar 把 kernel 的配置声明契约桥接到 conf.Manager。

@@ -13,7 +13,7 @@
 | # | STEP | 内容 | 依赖 | 状态 |
 |---|------|------|------|------|
 | 1 | P05/STEP1_facade.md | 公共装配门面 easyadmin.New/Use/WithWebAssets/Run 与 NewRegistrar 导出，cmd 收敛到门面 | — | 已实施 |
-| 2 | P05/STEP2_cli.md | CLI 子命令骨架：分发、退出码、version/doctor/dev/build，删除私有桥接器 | 1 | 待实施 |
+| 2 | P05/STEP2_cli.md | CLI 子命令骨架：分发、退出码、version/doctor/dev/build，门面 RunArgs | 1 | 已实施 |
 | 3 | P05/STEP3_new.md | templates/app 脚手架与 new 命令（渲染、临时目录、构建校验、原子替换） | 2 | 待实施 |
 | 4 | P05/STEP4_module_add.md | module add 生成器与 manifest lint、webui/pages.js 同步 | 3 | 待实施 |
 | 5 | P05/STEP5_options_provider.md | 内置模块页面禁用/替换选项契约；storage 真实 Provider 示例 | 1 | 待实施 |
@@ -30,3 +30,4 @@
 |---|---|---|---|
 | 2026-12-01 | 智能体 | — | 建纲完成，开工 |
 | 2026-12-01 | 智能体 | 1 | 门面与 NewRegistrar 落地，全绿；D1 落档（桥接器归根包） |
+| 2026-12-01 | 智能体 | 2 | CLI 子命令骨架与退出码契约落地，全绿 |
