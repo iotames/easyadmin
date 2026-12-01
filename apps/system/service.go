@@ -34,6 +34,7 @@ type System struct {
 	adminPassword func() string
 	config        ConfigLister
 	fileStorage   *storage.Local
+	servers       *ServerService
 	setupMu       sync.Mutex
 }
 

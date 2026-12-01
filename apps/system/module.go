@@ -22,6 +22,8 @@ func permissionDefs() []module.PermissionMeta {
 		{Code: "system.config.read", Name: "查看配置"},
 		{Code: "system.file.read", Name: "查看文件"},
 		{Code: "system.file.write", Name: "管理文件"},
+		{Code: "system.server.read", Name: "查看服务器"},
+		{Code: "system.server.write", Name: "管理服务器"},
 	}
 }
 
@@ -35,6 +37,7 @@ type ManifestSource interface {
 type Module struct {
 	sys            *System
 	adminPassword  *string
+	credentialKey  *string
 	manifestSource ManifestSource
 	config         ConfigLister
 	fileStorage    *storage.Local
@@ -72,6 +75,12 @@ func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 	})
 	m.sys.SetConfig(m.config)
 	m.sys.fileStorage = m.fileStorage
+	m.sys.servers = NewServerService(m.sys.store, func() string {
+		if m.credentialKey == nil {
+			return ""
+		}
+		return *m.credentialKey
+	})
 	return m
 }
 
@@ -98,9 +107,15 @@ func (Module) Manifest() module.Manifest {
 // Declare 登记初始管理员口令配置。
 func (m *Module) Declare(reg module.ConfigRegistrar) error {
 	m.adminPassword = new(string)
-	return reg.Register(m.adminPassword, "EASYADMIN_ADMIN_PASSWORD", "", "初始管理员口令",
+	if err := reg.Register(m.adminPassword, "EASYADMIN_ADMIN_PASSWORD", "", "初始管理员口令",
 		module.ConfigMeta{Group: "system", Order: 10, Secret: true, HotReload: module.HotReloadRestart},
-		"非回环地址首次初始化时必填；同时作为确认口令")
+		"非回环地址首次初始化时必填；同时作为确认口令"); err != nil {
+		return err
+	}
+	m.credentialKey = new(string)
+	return reg.Register(m.credentialKey, "APP_CREDENTIAL_KEY", "", "凭据加密密钥",
+		module.ConfigMeta{Group: "system", Order: 11, Secret: true, HotReload: module.HotReloadRestart},
+		"base64 编码的 32 字节随机值（openssl rand -base64 32）；服务器密码凭据加密用")
 }
 
 // Register 登记认证与系统 API 路由。
