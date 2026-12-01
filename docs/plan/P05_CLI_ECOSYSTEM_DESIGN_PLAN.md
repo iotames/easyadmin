@@ -1,10 +1,23 @@
 # P05 设计计划：CLI 与模块生态
 
-> 状态：`PROPOSED`（待用户评审；未批准前不得进入本期实施）。
+> 状态：`APPROVED`（2026-12-01 用户确认定稿；开工仍须另行明确授权）。
 
 ## 1. 背景与目标
 
-把快速起项目、生成模块和 Provider 接入变成可复现流程。
+**OGSM：**
+
+- **Objective（目的）**：把快速起项目、生成模块和 Provider 接入变成可复现流程。
+- **Goals（目标）**：见 §2 本期范围。
+- **Strategies（策略）**：见 §4 架构与契约决策（公共装配门面、SQL/文件为载体的生成器、消费方定义的最小 Provider 接口）。
+- **Measures（度量）**：见 §6 验收标准。
+
+## 1.1 现状结论（截至 2026-12-01 排查）
+
+- 业务项目无法复用组合根装配：`cmd/easyadmin/main.go` 直接装配全部模块，`cmd/easyadmin/registrar.go` 是框架内私有桥接器，外部 `cmd` 必须复制它才能接通 `kernel` 与 `infra/httpapi`，且 `httpapi.NewRegistrar` 尚未导出。
+- 业务资源接缝已就绪：`infra/httpapi/handler.go` 已支持 `AppAssets` 挂载 `/assets/app/`（P03 交付），但尚无生成项目与 `webui/pages.js` 入口可对接。
+- 模板与示例缺失：仓库不存在 `templates/` 与 `examples/biz/`，无 `new`/`module add` 能力，起项目不可复现。
+- CLI 目前仅有运行服务入口（`cmd/easyadmin/main.go`），无子命令体系、退出码与输出契约。
+- 内置模块只支持整模块禁用，单页面的禁用/替换无公开契约。
 
 ## 2. 本期范围
 
@@ -12,10 +25,18 @@
 
 - CLI new/module add/dev/build/doctor/version。
 - `templates/app` 脚手架与唯一的 `examples/biz` 业务示例；不保留 `examples/minimal`。
-- 模块骨架生成、Manifest/页面入口/SQL/测试同步校验。
+- 模块骨架生成（`easyadmin module add`）及 Manifest/页面入口/SQL/测试同步校验（manifest lint）。
 - 内置模块页面禁用/替换的最小选项契约，避免业务为单个页面替换整模块。
 - Provider/Adapter 最小契约与兼容测试。
 - 模块开发指南、独立升级边界和发行资产。
+
+### 2.1 CLI 契约口径
+
+- 子命令：`new`、`module add`、`dev`、`build`、`doctor`、`version`；不带子命令时输出用法并退出码 2。
+- 退出码：0 成功；2 用法/参数错误；3 生成或校验失败（目标已存在、manifest 不一致、Provider 冲突等）；4 环境不满足（Go/目录不可写等）。内部错误归 3，不暴露 1。
+- 输出：人读文本到 stderr 只报结果与下一步命令；机器可读信息不承诺 JSON，不写配置文件之外的副作用。
+- `new` 拒绝覆盖已存在的非空目录；失败不留半成品（临时目录生成后原子替换）。
+- 命令不读 `.env`、不写运行数据目录；只操作用户显式给出的目标路径。
 
 ## 3. 明确不做
 
@@ -45,7 +66,7 @@ P05 必须导出业务项目可用的公共装配面，业务 `cmd` 不得复制
 | `App.WithWebAssets(fs.FS)` | 根包 | 挂载业务 `/assets/app/`，与 core `/assets/` 合并 |
 | `App.Run(ctx) error` | 根包 | 统一监听、生命周期与优雅停机 |
 | `httpapi.NewRegistrar(*Router, *Catalog) module.Registrar` | `infra/httpapi` | 低层逃生口；导出后自定义 `cmd` 不再复制 Registrar 桥接器 |
-| `webui.Assets` | 业务项目 | 业务 `webui/embed.go` 导出，只含 `pages.js` 与业务 assets |
+| 项目 Web 资源 | 生成项目自身 | 生成项目的 `webui/embed.go` 导出 `fs.FS`，只含 `pages.js` 与业务 assets |
 
 约束：
 
@@ -62,7 +83,7 @@ P05 必须导出业务项目可用的公共装配面，业务 `cmd` 不得复制
 
 - `cmd/easyadmin` CLI 子命令。
 - `templates/embed.go`、`templates/app/`、`examples/biz/`。
-- `module` 开发工具、manifest lint 和模板测试。
+- `easyadmin module add`、manifest lint 和模板测试。
 - Provider 示例包和兼容性测试。
 - 仓库根包 `easyadmin` 装配门面与 `httpapi.NewRegistrar` 低层适配器。
 
@@ -82,22 +103,29 @@ P05 必须导出业务项目可用的公共装配面，业务 `cmd` 不得复制
 
 P05 不新增系统业务表。CLI 配置、模板和生成结果以文件为载体；不在数据库中维护生成器内部状态。
 
-## 8. 风险与缓解
-
-- 生成物必须直接可读可编辑。
-- 不使用隐式目录扫描注册模块。
-- 不运行时下载任意 Go 代码。
-- CLI 失败不得留下半成品项目；支持临时目录生成后原子替换。
-
-## 9. 前置条件
+## 8. 前置条件
 
 - 前置阶段为 P04；只有 P04 完成终验并标记 ACCEPTED 后，本期才可开工。
 - 本期 DESIGN_PLAN 先由用户明确确认；IMPL_PLAN 在设计确认后按当时仓库代码校准，不是设计评审前置条件。
 - 用户另行明确授权本期实施后，才建立 TODO/STEP 并进入实施。
 - 外部依赖和易库版本以本期实施前实测为准；未知语义必须有验证步骤。
 
+## 9. 已确认决策表（现行有效）
+
+| 决策点 | 结论 | 出处 |
+|---|---|---|
+| 公共装配门面 | 导出根包 `easyadmin.New/Use/WithWebAssets/Run`，业务 `cmd` 只走公开门面 | §4.1；`SCAFFOLD_AND_UPGRADE.md` §8 G3 |
+| Registrar 导出 | `httpapi.NewRegistrar` 作为低层逃生口导出，删除框架内私有桥接器 | §4.1；G4 |
+| Provider 契约 | 由消费方定义最小接口，实现方独立包提供，不建万能 Provider 系统 | §3、§4 |
+| 模板与版本 | 模板与框架版本绑定并有兼容说明；生成物显式可编辑 | §4 |
+| 示例唯一性 | 仅保留 `examples/biz`，不保留 `examples/minimal` | §2；仓库法 §2.3 |
+| 生成器持久化 | 不新增系统业务表，不在数据库维护生成器状态；确需持久化另行设计 | §2、§7 |
+| 页面替换粒度 | 页面禁用/替换走构造函数选项或独立窄接口，禁止改内置源码 | §4.1；G6 |
+| API 版本 | 统一 `/api/` 前缀，只增不改 | 仓库法 §0 |
+| CLI 契约 | 子命令、退出码与输出口径按 §2.1，`new` 拒绝覆盖非空目录 | §2.1 |
+
 ## 10. 设计确认记录
 
 | 日期 | 评审人 | 结论 | 需调整事项 |
 |---|---|---|---|
-| 待评审 | 待确认 | `PROPOSED` | 无 |
+| 2026-12-01 | 用户 | `APPROVED`（本轮指令"修复到可定稿程度并直接定稿"） | 无 |
