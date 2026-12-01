@@ -17,6 +17,7 @@ const usage = `用法: easyadmin <子命令> [参数]
 子命令:
   new <module-path> <name>  生成业务项目脚手架
   module add <name>         在业务项目内生成模块骨架
+  lint                      校验业务页面入口一致性
   dev                       启动管理后台（开发模式请用 -tags dev 构建）
   build                     构建当前项目
   doctor                    检查运行环境
@@ -33,8 +34,13 @@ func runCLI(args []string) int {
 	case "new":
 		return cmdNew(args[1:])
 	case "module":
-		fmt.Fprintln(os.Stderr, "easyadmin: module add 尚未实现（P05 STEP4 交付）")
-		return 2
+		if len(args) < 2 || args[1] != "add" {
+			fmt.Fprintln(os.Stderr, "easyadmin: module 子命令当前只支持 add")
+			return 2
+		}
+		return cmdModuleAdd(args[2:])
+	case "lint":
+		return cmdLint(args[1:])
 	case "dev":
 		return serve(args[1:])
 	case "build":

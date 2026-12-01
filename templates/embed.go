@@ -6,3 +6,6 @@ import "embed"
 
 //go:embed all:app
 var AppFS embed.FS
+
+//go:embed all:module
+var ModuleFS embed.FS

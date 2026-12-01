@@ -14,7 +14,7 @@ func TestCLIRunExitCodes(t *testing.T) {
 	}{
 		{"无参数输出用法", nil, 2},
 		{"未知子命令", []string{"nope"}, 2},
-		{"module add 占位", []string{"module", "add", "orders"}, 2},
+		{"module 无 add", []string{"module"}, 2},
 		{"version", []string{"version"}, 0},
 	}
 	for _, tc := range cases {

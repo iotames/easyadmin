@@ -1,0 +1,16 @@
+package {{.Module}}
+
+import "testing"
+
+func TestModuleManifest(t *testing.T) {
+	m := New().Manifest()
+	if m.ID != "{{.Module}}" {
+		t.Fatalf("模块 ID = %s", m.ID)
+	}
+	if len(m.Pages) != 1 || m.Pages[0].ID != "{{.Module}}" {
+		t.Fatalf("页面元信息不完整: %+v", m.Pages)
+	}
+	if m.Pages[0].Perm != "{{.Module}}.read" {
+		t.Fatalf("页面权限缺失: %+v", m.Pages[0])
+	}
+}

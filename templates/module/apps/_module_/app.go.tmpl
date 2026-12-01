@@ -1,0 +1,45 @@
+// Package {{.Module}} 是 `easyadmin module add` 生成的业务模块骨架。
+// 只做业务，不改框架；模块经 easyadmin.App.Use 显式登记。
+package {{.Module}}
+
+import (
+	"net/http"
+
+	"github.com/iotames/easyadmin/kernel/module"
+)
+
+// Module 是 {{.Module}} 业务模块。
+type Module struct{}
+
+// New 创建 {{.Module}} 模块。
+func New() *Module { return &Module{} }
+
+// Manifest 声明页面与权限元信息；Page ID 与 webui/pages.js 入口一一对应。
+func (Module) Manifest() module.Manifest {
+	return module.Manifest{
+		ID:          "{{.Module}}",
+		Version:     "0.1.0",
+		Description: "{{.Module}} 业务模块",
+		Pages: []module.PageMeta{
+			{ID: "{{.Module}}", Title: "{{.Title}}", Path: "/{{.Module}}", Perm: "{{.Module}}.read"},
+		},
+		Permissions: []module.PermissionMeta{
+			{Code: "{{.Module}}.read", Name: "{{.Title}}读取"},
+		},
+	}
+}
+
+// Declare 声明配置元数据；当前骨架无配置项，保持空实现。
+func (Module) Declare(module.ConfigRegistrar) error { return nil }
+
+// Register 登记路由等服务资源。
+func (m Module) Register(reg module.Registrar) error {
+	return registerRoutes(reg, m)
+}
+
+func (Module) handlePing() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"data":{"module":"{{.Module}}"}}`))
+	})
+}

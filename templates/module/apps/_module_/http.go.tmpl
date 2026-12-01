@@ -1,0 +1,8 @@
+package {{.Module}}
+
+import "github.com/iotames/easyadmin/kernel/module"
+
+// registerRoutes 集中登记本模块全部路由；新增端点收敛在此。
+func registerRoutes(reg module.Registrar, m Module) error {
+	return reg.Handle("/api/{{.Module}}/ping", m.handlePing())
+}

@@ -2,12 +2,12 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/iotames/easyadmin"
 	"github.com/iotames/easyadmin/templates"
@@ -17,17 +17,31 @@ var appNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // cmdNew 生成项目到当前目录 ./<name>；失败清理临时目录，不留半成品。
 func cmdNew(args []string) int {
-	fs := flag.NewFlagSet("new", flag.ContinueOnError)
-	noBuild := fs.Bool("no-build", false, "跳过生成后的构建校验")
-	replaceDir := fs.String("replace", "", "在 go.mod 写入本地 EasyAdmin replace（联调用）")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	noBuild := false
+	replaceDir := ""
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--no-build":
+			noBuild = true
+		case arg == "--replace" && i+1 < len(args):
+			i++
+			replaceDir = args[i]
+		case strings.HasPrefix(arg, "--replace="):
+			replaceDir = strings.TrimPrefix(arg, "--replace=")
+		case strings.HasPrefix(arg, "-"):
+			fmt.Fprintf(os.Stderr, "easyadmin new: 未知参数 %s\n", arg)
+			return 2
+		default:
+			positional = append(positional, arg)
+		}
 	}
-	if fs.NArg() != 2 {
+	if len(positional) != 2 {
 		fmt.Fprintln(os.Stderr, "easyadmin new: 用法 new <module-path> <name>")
 		return 2
 	}
-	modulePath, name := fs.Arg(0), fs.Arg(1)
+	modulePath, name := positional[0], positional[1]
 	if !appNamePattern.MatchString(name) {
 		fmt.Fprintln(os.Stderr, "easyadmin new: 项目名必须以小写字母开头，仅含小写字母、数字和连字符")
 		return 2
@@ -56,20 +70,20 @@ func cmdNew(args []string) int {
 		fmt.Fprintln(os.Stderr, "easyadmin new: 渲染失败:", err)
 		return 3
 	}
-	if *replaceDir != "" {
+	if replaceDir != "" {
 		goMod := filepath.Join(tmp, "go.mod")
 		content, err := os.ReadFile(goMod)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "easyadmin new:", err)
 			return 3
 		}
-		content = append(content, []byte("replace github.com/iotames/easyadmin => "+*replaceDir+"\n")...)
+		content = append(content, []byte("replace github.com/iotames/easyadmin => "+replaceDir+"\n")...)
 		if err := os.WriteFile(goMod, content, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "easyadmin new:", err)
 			return 3
 		}
 	}
-	if !*noBuild {
+	if !noBuild {
 		tidy := exec.Command("go", "mod", "tidy")
 		tidy.Dir, tidy.Stdout, tidy.Stderr = tmp, os.Stdout, os.Stderr
 		if err := tidy.Run(); err != nil {

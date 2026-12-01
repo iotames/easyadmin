@@ -1,0 +1,10 @@
+package {{.Module}}
+
+import "time"
+
+// Item 是本模块的示例领域对象；结构同步接入后由 repository 持久化。
+type Item struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+}

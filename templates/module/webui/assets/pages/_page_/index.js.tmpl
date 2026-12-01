@@ -1,0 +1,25 @@
+/** {{.Title}}：业务模块骨架页面，Page ID = {{.Module}}。 */
+import { esc } from '../../../core/dom.js';
+
+export function mount(ctx) {
+  ctx.setTitle('{{.Title}}');
+  ctx.setDescription('{{.Module}} 业务模块骨架页面');
+  ctx.el.innerHTML =
+    '<div class="card"><div class="card-title">{{.Title}}</div>' +
+    '<div class="muted">模块 {{.Module}} 已接入。接口探测：<span id="{{.Module}}-ping">待验证</span></div>' +
+    '<div class="form-inline" style="margin-top:12px"><button class="btn btn-sm" data-act="{{.Module}}-ping">探测</button></div></div>';
+
+  const host = ctx.el.querySelector('#{{.Module}}-ping');
+  async function ping() {
+    if (!host) return;
+    host.textContent = '正在检测…';
+    try {
+      const data = await ctx.api.get('/api/{{.Module}}/ping');
+      host.textContent = data && data.module ? '连通（' + esc(data.module) + '）' : '响应异常';
+    } catch (err) {
+      host.textContent = '失败：' + esc(err && err.message ? err.message : String(err));
+    }
+  }
+  host.textContent = '待验证';
+  ctx.el.querySelector('[data-act="{{.Module}}-ping"]').addEventListener('click', () => { void ping(); });
+}

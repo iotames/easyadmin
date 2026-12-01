@@ -1,0 +1,7 @@
+package {{.Module}}
+
+// Service 承载本模块业务规则；新增用例收敛在此，禁止散落 handler。
+type Service struct{}
+
+// Ping 返回模块标识，供连通性验证。
+func (Service) Ping() string { return "{{.Module}}" }
