@@ -7,6 +7,7 @@ import (
 	"github.com/iotames/easyadmin/infra/conf"
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
+	"github.com/iotames/easyadmin/infra/storage"
 	"github.com/iotames/easyadmin/kernel/module"
 )
 
@@ -19,6 +20,8 @@ func permissionDefs() []module.PermissionMeta {
 		{Code: "system.role.write", Name: "管理角色"},
 		{Code: "system.audit.read", Name: "查看审计"},
 		{Code: "system.config.read", Name: "查看配置"},
+		{Code: "system.file.read", Name: "查看文件"},
+		{Code: "system.file.write", Name: "管理文件"},
 	}
 }
 
@@ -34,6 +37,7 @@ type Module struct {
 	adminPassword  *string
 	manifestSource ManifestSource
 	config         ConfigLister
+	fileStorage    *storage.Local
 }
 
 // ConfigLister 提供只读配置元数据（通常由 infra/conf.Manager 实现）。
@@ -49,6 +53,11 @@ func WithConfig(l ConfigLister) Option {
 	return func(m *Module) { m.config = l }
 }
 
+// WithFileStorage 注入本地文件存储；未注入时文件 API 返回 503。
+func WithFileStorage(s *storage.Local) Option {
+	return func(m *Module) { m.fileStorage = s }
+}
+
 // New 创建系统模块。catalog 用于按权限过滤菜单。
 func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 	m := &Module{}
@@ -62,6 +71,7 @@ func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 		return *m.adminPassword
 	})
 	m.sys.SetConfig(m.config)
+	m.sys.fileStorage = m.fileStorage
 	return m
 }
 

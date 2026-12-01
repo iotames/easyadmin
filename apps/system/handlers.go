@@ -39,6 +39,10 @@ func (s *System) registerRoutes(reg module.Registrar) error {
 		{"GET /api/system/permissions", s.protected("system.role.read", s.handleListPermissions)},
 		{"GET /api/system/audit", s.protected("system.audit.read", s.handleListAudit)},
 		{"GET /api/system/config", s.protected("system.config.read", s.handleListConfig)},
+		{"POST /api/system/files", s.protected("system.file.write", s.handleUploadFile)},
+		{"GET /api/system/files", s.protected("system.file.read", s.handleListFiles)},
+		{"GET /api/system/files/{id}/download", s.protected("system.file.read", s.handleDownloadFile)},
+		{"DELETE /api/system/files/{id}", s.protected("system.file.write", s.handleDeleteFile)},
 	}
 	for _, rt := range routes {
 		if err := reg.Handle(rt.pattern, rt.handler); err != nil {

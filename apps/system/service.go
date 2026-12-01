@@ -16,6 +16,7 @@ import (
 	"github.com/iotames/easyadmin/infra/conf"
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
+	"github.com/iotames/easyadmin/infra/storage"
 )
 
 // SuperAdminCode 是内置超级管理员角色码。
@@ -32,6 +33,7 @@ type System struct {
 	recorder      audit.Recorder
 	adminPassword func() string
 	config        ConfigLister
+	fileStorage   *storage.Local
 	setupMu       sync.Mutex
 }
 
