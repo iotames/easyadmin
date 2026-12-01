@@ -1,0 +1,241 @@
+// Package easyadmin 是业务项目的公共装配门面。
+//
+// 业务 cmd 只 import 本包与自己的模块，不复制框架私有适配器：
+//
+//	app := easyadmin.New()
+//	app.Use(bizmod.New()).WithWebAssets(projectweb.Assets)
+//	app.Run(ctx)
+//
+// 门面只做装配，不承载业务规则；kernel 不反向依赖本包。
+package easyadmin
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/iotames/easyadmin/apps/console"
+	"github.com/iotames/easyadmin/apps/system"
+	"github.com/iotames/easyadmin/infra/conf"
+	"github.com/iotames/easyadmin/infra/db"
+	"github.com/iotames/easyadmin/infra/httpapi"
+	"github.com/iotames/easyadmin/infra/logx"
+	"github.com/iotames/easyadmin/infra/scheduler"
+	"github.com/iotames/easyadmin/infra/storage"
+	"github.com/iotames/easyadmin/infra/tasks"
+	kernelapp "github.com/iotames/easyadmin/kernel/app"
+	"github.com/iotames/easyadmin/kernel/module"
+	"github.com/iotames/easyadmin/webui"
+)
+
+// Version 是框架与 CLI 的版本标识；CLI 与模板绑定同一版本。
+const Version = "0.1.0-p03"
+
+// App 是单次装配的句柄：收集业务扩展，Run 时完成全部默认装配。
+type App struct {
+	modules []module.Module
+	assets  fs.FS
+}
+
+// registrar 把 kernel 的模块登记契约桥接到 httpapi 的路由与元信息目录。
+// 桥接必须留在能同时看见 kernel 与 infra 的根包：架构守卫禁止 infra 依赖 kernel。
+type registrar struct {
+	router  *httpapi.Router
+	catalog *httpapi.Catalog
+}
+
+// NewRegistrar 返回实现 module.Registrar 的桥接器，供自定义组合根装配。
+func NewRegistrar(router *httpapi.Router, catalog *httpapi.Catalog) module.Registrar {
+	return registrar{router: router, catalog: catalog}
+}
+
+func (r registrar) Handle(pattern string, h http.Handler) error {
+	return r.router.Handle(pattern, h)
+}
+
+func (r registrar) RegisterPage(p module.PageMeta) error {
+	return r.catalog.AddPage(httpapi.Page{
+		ID: p.ID, Title: p.Title, Path: p.Path, Menu: p.Menu, Order: p.Order, Perm: p.Perm,
+	})
+}
+
+func (r registrar) RegisterPermission(p module.PermissionMeta) error {
+	return r.catalog.AddPermission(httpapi.Permission{Code: p.Code, Name: p.Name})
+}
+
+// New 创建装配句柄；不加载配置、不打开数据库、不启动 goroutine。
+func New() *App { return &App{} }
+
+// Use 显式登记业务模块；模块 ID 重复由 kernel 装配期校验。
+func (a *App) Use(mods ...module.Module) *App {
+	a.modules = append(a.modules, mods...)
+	return a
+}
+
+// WithWebAssets 挂载业务 /assets/app/ 资源（含 webui/pages.js）。
+func (a *App) WithWebAssets(assets fs.FS) *App {
+	a.assets = assets
+	return a
+}
+
+// Run 完成配置加载、数据库打开、模块登记、HTTP 监听与优雅停机。
+// 命令行参数取 os.Args[1:]（conf 支持 --listen、--data-dir 等）。
+func (a *App) Run(ctx context.Context) error {
+	return run(os.Args[1:], ctx, a)
+}
+
+// confRegistrar 把 kernel 的配置声明契约桥接到 conf.Manager。
+type confRegistrar struct{ manager conf.Manager }
+
+func (c confRegistrar) Register(pval any, name, defval, title string, meta module.ConfigMeta, usage ...string) error {
+	return c.manager.RegisterWith(pval, name, defval, title, conf.Meta{
+		Group: meta.Group, Order: meta.Order, Secret: meta.Secret, HotReload: meta.HotReload,
+	}, usage...)
+}
+
+// BuiltinModules 返回内置模块清单；测试与组合根共用同一来源，避免双份清单漂移。
+func BuiltinModules(sysModule *system.Module) []module.Module {
+	return []module.Module{console.New(), sysModule}
+}
+
+func sqliteDSN(cfg *conf.Config) (string, error) {
+	dsn := cfg.DBDSN
+	if dsn == "" {
+		return "", errors.New("EASYADMIN_DB_DSN 为空")
+	}
+	path := dsn
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", fmt.Errorf("创建数据目录 %s: %w", dir, err)
+		}
+	}
+	if strings.Contains(dsn, "?") {
+		return dsn + "&_pragma=foreign_keys(1)", nil
+	}
+	return dsn + "?_pragma=foreign_keys(1)", nil
+}
+
+// run 是装配主链：加载配置 → 打开数据库 → 装配运营设施 → 登记模块 → 服务与停机。
+func run(args []string, parent context.Context, app *App) error {
+	manager, err := conf.Load(args)
+	if err != nil {
+		return fmt.Errorf("加载配置: %w", err)
+	}
+	cfg := manager.Current()
+	logger := logx.New(cfg.LogLevel)
+
+	dsn := cfg.DBDSN
+	if cfg.DBDriver == "sqlite" {
+		dsn, err = sqliteDSN(cfg)
+		if err != nil {
+			return fmt.Errorf("初始化 SQLite DSN: %w", err)
+		}
+	}
+	database, err := db.Open(cfg.DBDriver, dsn, system.CoreSource())
+	if err != nil {
+		return fmt.Errorf("打开数据库: %w", err)
+	}
+	defer database.Close()
+	if err := system.EnsureSchema(database); err != nil {
+		return fmt.Errorf("同步核心结构: %w", err)
+	}
+
+	router := httpapi.NewRouter()
+	catalog := httpapi.NewCatalog()
+	taskRegistry := tasks.NewHandlerRegistry()
+	taskCenter := tasks.New(time.Now().Unix())
+	persisted := tasks.NewPersistedCenter(taskCenter, tasks.NewSQLStore(database), taskRegistry)
+	if err := persisted.RecoverInterrupted(context.Background()); err != nil {
+		return fmt.Errorf("任务恢复收口: %w", err)
+	}
+	fileStore, err := storage.NewLocal(filepath.Join(cfg.DataDir, "files"), 100<<20)
+	if err != nil {
+		return fmt.Errorf("初始化文件存储: %w", err)
+	}
+	sched, err := scheduler.New(scheduler.Deps{
+		Store:    scheduler.NewSQLStore(database, func(string) (string, bool) { return "", false }),
+		Tasks:    taskCenter,
+		Config:   func(string) (string, bool) { return "", false },
+		Location: time.Local,
+	})
+	if err != nil {
+		return fmt.Errorf("装配调度器: %w", err)
+	}
+	sysModule := system.New(database, catalog, system.WithConfig(manager),
+		system.WithFileStorage(fileStore), system.WithTasks(persisted, taskRegistry))
+	modules := append(BuiltinModules(sysModule), app.modules...)
+
+	runtime, err := kernelapp.New(kernelapp.Options{Name: "easyadmin", Version: Version, Modules: modules})
+	if err != nil {
+		return fmt.Errorf("装配应用: %w", err)
+	}
+	sysModule.SetManifestSource(runtime)
+	declareReg := confRegistrar{manager: manager}
+	if err := runtime.Declare(declareReg); err != nil {
+		return fmt.Errorf("声明模块配置: %w", err)
+	}
+	if err := runtime.Register(NewRegistrar(router, catalog)); err != nil {
+		return fmt.Errorf("登记模块资源: %w", err)
+	}
+
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("监听 %s: %w", cfg.ListenAddr, err)
+	}
+
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := runtime.Start(ctx); err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("启动应用: %w", err)
+	}
+	if err := sched.Start(ctx); err != nil {
+		return fmt.Errorf("启动调度器: %w", err)
+	}
+	server := &http.Server{
+		Handler: httpapi.NewHandler(httpapi.HandlerOptions{
+			Info:      httpapi.AppInfo{Name: runtime.Name(), Version: runtime.Version()},
+			Readiness: runtime,
+			Assets:    webui.FS(),
+			AppAssets: app.assets,
+			Logger:    logger,
+			Router:    router,
+			Catalog:   catalog,
+			Features:  map[string]bool{"auth": true},
+			Meta:      sysModule,
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	serveErr := make(chan error, 1)
+	go func() {
+		logger.Info("EasyAdmin 已启动", "addr", listener.Addr().String())
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+		}
+	}()
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+		logger.Info("收到退出信号，开始优雅停机")
+	case runErr = <-serveErr:
+		logger.Error("HTTP 服务异常退出", "err", runErr)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return errors.Join(runErr, server.Shutdown(shutdownCtx), runtime.Stop(shutdownCtx))
+}

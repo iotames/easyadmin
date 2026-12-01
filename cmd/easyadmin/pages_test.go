@@ -11,6 +11,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/iotames/easyadmin"
 	"github.com/iotames/easyadmin/apps/system"
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
@@ -42,7 +43,7 @@ func manifestPageIDs(t *testing.T) []string {
 
 	seen := map[string]bool{}
 	var ids []string
-	for _, m := range builtinModules(system.New(database, httpapi.NewCatalog())) {
+	for _, m := range easyadmin.BuiltinModules(system.New(database, httpapi.NewCatalog())) {
 		for _, page := range m.Manifest().Pages {
 			if page.ID == "" {
 				continue
