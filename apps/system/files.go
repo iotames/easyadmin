@@ -197,6 +197,7 @@ func (s *System) handleUploadFile(w http.ResponseWriter, r *http.Request, p *Pri
 	rec := &FileRecord{ObjectKey: key, OriginalName: header.Filename, MimeType: detectMime(header.Filename, header.Header.Get("Content-Type")),
 		Size: size, SHA256: sum, Driver: "local", CreatedBy: &createdBy}
 	if err := s.store.InsertFile(r.Context(), rec); err != nil {
+		_ = s.fileStorage.Delete(key) // 记录落库失败则物理对象成为无引用孤儿，立即回收
 		httpapi.WriteAppError(w, r, apperror.New(http.StatusInternalServerError, "FILE_RECORD_FAILED", "文件记录写入失败").WithCause(err))
 		return
 	}
@@ -278,7 +279,8 @@ func (s *System) handleDownloadFile(w http.ResponseWriter, r *http.Request, _ *P
 		return
 	}
 	if err != nil {
-		httpapi.WriteError(w, r, http.StatusBadRequest, "FILE_KEY_INVALID", "文件对象 key 不合法")
+		// key 形态已在存储层校验；此处错误是磁盘 IO 等内部故障，按 500 上报。
+		httpapi.WriteAppError(w, r, apperror.New(http.StatusInternalServerError, "FILE_OPEN_FAILED", "文件内容读取失败").WithCause(err))
 		return
 	}
 	defer fp.Close()

@@ -283,7 +283,7 @@
 - 不存储 enabled 列；启停状态由 config_key 指向的配置项计算，避免配置中心与数据库双真相。
 - 周期不落库：plan_key 为空时采用代码注册的 Plan，只读；非空时读取该配置键并验证为 1~525600 的整数分钟，配置值是周期唯一真源。
 - last_task_id 是最近派发任务，pending_task_id 是当前正在跟踪的任务指针；任务详情由 Task Center 提供，不在调度表重复存储。
-- 本表定义的是目标 SQL Store 持久化契约；现有 infra/scheduler 只有 Store 接口和 MemoryStore，数据库实现待 P04。
+- 本表定义的是目标 SQL Store 持久化契约；infra/scheduler 已提供 SQL Store 实现（P04），启停状态由 config_key 指向的配置项实时计算，不落库。
 - P04 必须明确任务中心重启后状态恢复与调度 pending_task_id 的一致性，不能将仅持久化调度指针视为任务接管完成。
 
 SQL 逻辑定义（SQLite 参考；MySQL/PostgreSQL 按 §1.1 映射生成）：

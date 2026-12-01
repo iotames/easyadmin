@@ -156,6 +156,9 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 	if !ok {
 		return "", fmt.Errorf("任务类型 %q 未注册", req.Kind)
 	}
+	// 注册过的任务 kind 即合法提交来源（RegisterCreators 幂等）：kind handler 经
+	// 装配期显式注册进 HandlerRegistry，天然具备白名单资格，无需调用方二次登记。
+	p.center.RegisterCreators(h.Kind)
 	createdBy := strings.TrimSpace(req.CreatedBy)
 	if createdBy == "" {
 		createdBy = "system"
@@ -179,10 +182,10 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 	if err != nil {
 		var busy *ErrBusy
 		if errors.As(err, &busy) {
-			_ = p.store.DeleteTask(ctx, taskNo) // 回滚 pending 记录：撞互斥不产生任务记录
+			_ = p.store.DeleteTask(ctx, taskNo) // 回滚 pending 记录：提交失败不产生任务记录
 			return "", ErrBusyPersist
 		}
-		_ = p.store.FinishTask(ctx, taskNo, PersistFailed, "", "TASK_SUBMIT_FAILED", err.Error(), time.Now().UTC())
+		_ = p.store.DeleteTask(ctx, taskNo) // 其余提交失败（如来源未注册）同样回滚，不留永久 pending
 		return "", err
 	}
 	p.mu.Lock()
@@ -234,18 +237,21 @@ func (p *PersistedCenter) wrap(taskNo string, h Handler) RunFn {
 // RecoverInterrupted 启动收口：把持久层遗留的 running/pending 记录标记 interrupted
 // （进程重启后内存执行现场必然丢失；pending 是提交后未及执行的残记录，一并收口防止永久悬挂）。
 func (p *PersistedCenter) RecoverInterrupted(ctx context.Context) error {
-	records, _, err := p.store.ListTasks(ctx, TaskFilter{Status: string(PersistRunning), Limit: 500})
-	if err != nil {
-		return err
-	}
-	pending, _, err := p.store.ListTasks(ctx, TaskFilter{Status: string(PersistPending), Limit: 500})
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, rec := range append(records, pending...) {
-		if err := p.store.MarkInterrupted(ctx, rec.TaskNo, "进程重启，执行现场不保留", now); err != nil {
-			return err
+	for _, status := range []PersistStatus{PersistRunning, PersistPending} {
+		for {
+			records, _, err := p.store.ListTasks(ctx, TaskFilter{Status: string(status), Limit: 500})
+			if err != nil {
+				return err
+			}
+			for _, rec := range records {
+				if err := p.store.MarkInterrupted(ctx, rec.TaskNo, "进程重启，执行现场不保留", now); err != nil {
+					return err
+				}
+			}
+			if len(records) < 500 {
+				break
+			}
 		}
 	}
 	return nil
@@ -268,6 +274,7 @@ func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary stri
 	if prev.Status != PersistFailed && prev.Status != PersistInterrupted && prev.Status != PersistCancelled {
 		return "", fmt.Errorf("任务 %s 状态 %s 不可重试（仅失败/中断/取消可重试）", taskNo, prev.Status)
 	}
+	p.center.RegisterCreators(prev.Kind) // 同 Submit：注册过的 kind 即合法提交来源
 	newNo, err := newTaskNo()
 	if err != nil {
 		return "", err
@@ -289,7 +296,7 @@ func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary stri
 			_ = p.store.DeleteTask(ctx, newNo)
 			return "", ErrBusyPersist
 		}
-		_ = p.store.FinishTask(ctx, newNo, PersistFailed, "", "TASK_SUBMIT_FAILED", err.Error(), time.Now().UTC())
+		_ = p.store.DeleteTask(ctx, newNo)
 		return "", err
 	}
 	p.mu.Lock()

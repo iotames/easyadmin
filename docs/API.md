@@ -345,7 +345,7 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 |---|---|---|
 | GET | `/api/system/tasks` | 任务列表，支持 `kind`、`status`、时间范围 |
 | GET | `/api/system/tasks/{task_no}` | 任务详情 |
-| GET | `/api/system/tasks/{task_no}/logs` | 任务日志，支持 `after_seq` |
+| GET | `/api/system/tasks/{task_no}/logs` | 任务日志（按 seq 升序，`limit` 上限 500） |
 | POST | `/api/system/tasks/{task_no}/cancel` | 取消 |
 | POST | `/api/system/tasks/{task_no}/retry` | 重试（需该 kind 注册重试函数） |
 | GET | `/api/system/tasks/{task_no}/children` | 子任务 |

@@ -41,7 +41,6 @@ func newPersisted(t *testing.T) (*PersistedCenter, *SQLStore, *HandlerRegistry) 
 	store := NewSQLStore(d)
 	registry := NewHandlerRegistry()
 	center := New(time.Now().Unix())
-	center.RegisterCreators("demo_kind")
 	return NewPersistedCenter(center, store, registry), store, registry
 }
 

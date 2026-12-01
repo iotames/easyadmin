@@ -87,9 +87,7 @@ func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 	m.sys.fileStorage = m.fileStorage
 	if m.taskCenter != nil {
 		m.sys.taskCenter = m.taskCenter
-		if m.taskCenter != nil {
-			m.sys.taskStore, m.sys.taskRegistry = m.taskCenter.Store(), m.taskRegistry
-		}
+		m.sys.taskStore, m.sys.taskRegistry = m.taskCenter.Store(), m.taskRegistry
 	}
 	m.sys.servers = NewServerService(m.sys.store, func() string {
 		if m.credentialKey == nil {
