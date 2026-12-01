@@ -1,0 +1,14 @@
+// Package webui 承载业务页面与静态资源；挂载到框架 /assets/app/ 资源域。
+package webui
+
+import (
+	"embed"
+	"io/fs"
+)
+
+//go:embed pages.js
+//go:embed assets
+var content embed.FS
+
+// Assets 返回业务资源根目录，供 easyadmin.App.WithWebAssets 挂载。
+func Assets() fs.FS { return content }

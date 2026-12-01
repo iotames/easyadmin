@@ -30,8 +30,10 @@ func runCLI(args []string) int {
 		return 2
 	}
 	switch args[0] {
-	case "new", "module":
-		fmt.Fprintln(os.Stderr, "easyadmin:", args[0], "尚未实现（P05 STEP3/STEP4 交付）")
+	case "new":
+		return cmdNew(args[1:])
+	case "module":
+		fmt.Fprintln(os.Stderr, "easyadmin: module add 尚未实现（P05 STEP4 交付）")
 		return 2
 	case "dev":
 		return serve(args[1:])

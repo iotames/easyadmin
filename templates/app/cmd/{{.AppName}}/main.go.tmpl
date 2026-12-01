@@ -1,0 +1,18 @@
+// {{.AppName}} 唯一组合根：只走 EasyAdmin 公开门面装配。
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/iotames/easyadmin"
+)
+
+func main() {
+	app := easyadmin.New()
+	// 业务模块与业务页面在此显式登记，示例：
+	//   app.Use(orders.New()).WithWebAssets(projectweb.Assets())
+	if err := app.Run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
