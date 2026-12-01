@@ -1,6 +1,6 @@
 # P05 设计计划：CLI 与模块生态
 
-> 状态：`APPROVED`（2026-12-01 用户确认定稿；开工仍须另行明确授权）。
+> 状态：`APPROVED`（2026-12-01 定稿；2026-12-01 实施完成，待人类验收）。
 
 ## 1. 背景与目标
 
@@ -65,7 +65,7 @@ P05 必须导出业务项目可用的公共装配面，业务 `cmd` 不得复制
 | `App.Use(modules ...module.Module)` | 根包 | 显式登记业务模块和内置模块 |
 | `App.WithWebAssets(fs.FS)` | 根包 | 挂载业务 `/assets/app/`，与 core `/assets/` 合并 |
 | `App.Run(ctx) error` | 根包 | 统一监听、生命周期与优雅停机 |
-| `httpapi.NewRegistrar(*Router, *Catalog) module.Registrar` | `infra/httpapi` | 低层逃生口；导出后自定义 `cmd` 不再复制 Registrar 桥接器 |
+| `easyadmin.NewRegistrar(*Router, *Catalog) module.Registrar` | 仓库根包（D1 修订） | 低层逃生口；导出后自定义 `cmd` 不再复制 Registrar 桥接器 |
 | 项目 Web 资源 | 生成项目自身 | 生成项目的 `webui/embed.go` 导出 `fs.FS`，只含 `pages.js` 与业务 assets |
 
 约束：
@@ -115,7 +115,7 @@ P05 不新增系统业务表。CLI 配置、模板和生成结果以文件为载
 | 决策点 | 结论 | 出处 |
 |---|---|---|
 | 公共装配门面 | 导出根包 `easyadmin.New/Use/WithWebAssets/Run`，业务 `cmd` 只走公开门面 | §4.1；`SCAFFOLD_AND_UPGRADE.md` §8 G3 |
-| Registrar 导出 | `httpapi.NewRegistrar` 作为低层逃生口导出，删除框架内私有桥接器 | §4.1；G4 |
+| Registrar 导出 | `easyadmin.NewRegistrar` 作为低层逃生口导出（D1 修订归属根包），删除框架内私有桥接器 | §4.1；G4；`P05_DECISIONS.md` D1 |
 | Provider 契约 | 由消费方定义最小接口，实现方独立包提供，不建万能 Provider 系统 | §3、§4 |
 | 模板与版本 | 模板与框架版本绑定并有兼容说明；生成物显式可编辑 | §4 |
 | 示例唯一性 | 仅保留 `examples/biz`，不保留 `examples/minimal` | §2；仓库法 §2.3 |
@@ -129,3 +129,23 @@ P05 不新增系统业务表。CLI 配置、模板和生成结果以文件为载
 | 日期 | 评审人 | 结论 | 需调整事项 |
 |---|---|---|---|
 | 2026-12-01 | 用户 | `APPROVED`（本轮指令"修复到可定稿程度并直接定稿"） | 无 |
+
+## 11. 验收结论与已知边界（2026-12-01 实施完成）
+
+### 验收结论（对应 §6，证据见 STEP1-STEP6 与 P05_DECISIONS.md）
+
+- clean dir `new` 后可构建：`TestGeneratedProjectBuilds`（渲染 → replace → tidy → build）。
+- module add 生成后可静态检查、测试、构建：`TestGeneratedModuleProjectBuilds`、`TestModuleAddRejections`。
+- Manifest 与 pages.js/SQL/entries 一致性：`TestRenderModuleAndEntry`；core 侧双向一致性测试继续生效。
+- 生成项目业务页面 `/assets/app/pages.js` 可加载、core 资源未被复制：examples/biz 启动实测 `pagesjs=200`、core 测试保留。
+- 业务 `cmd` 只用公开门面，私有桥接器已删除：`TestNewRegistrarBridge`、archtest 通过。
+- 内置页面禁用/替换公开选项：`TestDisabledPagesFilteredFromManifest`、`TestDisabledPagesUnknownIDRejected`、`TestPageReplacementSamePath`。
+- Provider 缺失/重复/不兼容明确失败：examples/biz `TestNewRejectsDuplicateFileStore`、`TestPingStoreContract`（缺失 503）。
+- 终验：`go test ./...`、`go vet ./...` 全绿；生产构建 `go build -o bin/easyadmin ./cmd/easyadmin` 通过；examples/biz 启动 + `/healthz`、`/assets/app/pages.js`、`/api/orders/ping` 实测 200 并优雅停机。
+- 临时决策 D1 已按决策表同步；无未呈报决策。
+
+### 已知边界
+
+- 业务 SQL 装载与结构同步器未落地：生成模块的 `sql/` 与 `repository.go` 为结构 TODO 占位，可构建但不自动建表（SCAFFOLD §5.3 的 app Ensure 属后续能力，不在 G3-G6 范围）。
+- 生成项目 `webui/pages.js` 由 `module add` 追加登记，Page ID 冲突在 `AppendPageEntry` 拒绝；manifest lint 的 Go 侧深度校验（AST 解析 Manifest）由 examples/biz 测试与框架架构测试承担，CLI lint 覆盖入口表与文件存在性。
+- `examples/minimal` 不保留（决策表既有结论）。

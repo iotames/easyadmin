@@ -186,6 +186,15 @@
 | 删除 | 显式删除 | `storage.Driver.Delete` | 按无引用批量删 |
 | 驱动 | 本地/对象存储 | 显式装配 | 业务 import 厂商 SDK |
 
+### 3.11 根包门面与 CLI（P05）
+
+| 项 | 职责 | 入口 | 禁止 |
+|---|---|---|---|
+| 装配门面 | 业务项目组合根装配 | `easyadmin.New/Use/WithWebAssets/Run` | 业务复制 kernel/infra 适配 |
+| Registrar 桥接 | kernel 登记契约 → httpapi | `easyadmin.NewRegistrar` | infra 依赖 kernel |
+| CLI | new/module add/lint/dev/build/doctor/version | `cmd/easyadmin` 子命令 | 无子命令默认启动服务 |
+| 脚手架 | 业务项目与模块骨架 | `templates.Render/RenderModule` | 模板夹带业务表与页面 |
+
 ## 4. 内置页面清单（Page ID 保持稳定）
 
 | Page ID | 页面 | 能力 | 期次 |

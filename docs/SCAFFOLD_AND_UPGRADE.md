@@ -302,16 +302,16 @@ CLI 版本也要对齐：
 
 ## 8. 当前缺口与关闭计划
 
-> 状态：截至 P02 的真实缺口；P03-P06 尚未开工。关闭阶段以 `docs/ROADMAP.md` 和各期 DESIGN_PLAN 为准。
+> 状态：P03（G1/G2/G7）与 P05（G3-G6）已实施；G8 留待 P06。关闭阶段以 `docs/ROADMAP.md` 和各期 DESIGN_PLAN 为准。
 
 | ID | 缺口 | 当前影响 | 关闭阶段 | 验收证据 |
 |---|---|---|---|---|
 | G1 | 业务页面入口合并 | 业务页面无法零改框架接入 | P03 接缝、P05 生成器 | `/assets/app/pages.js` 缺失/合并/重复 ID 测试；生成项目页面可加载 |
 | G2 | 业务资源与样式挂载 | 无法同时提供 core 与 `/assets/app/` | P03 | `AppAssets` 未配置/配置两条路径；core 资源不被改写 |
-| G3 | 公共装配门面 | 业务 `cmd` 需手工组装 | P05 | 生成项目 `cmd` 只 import 公开包并可构建启动 |
-| G4 | Registrar 桥接未导出 | 自定义 `cmd` 复制私有适配器 | P05 | 删除框架内私有桥接后仍可编译、启动 |
-| G5 | CLI、模板、示例缺失 | 无法 `new`/`module add` | P05 | 干净目录 e2e；模块生成后构建和测试通过 |
-| G6 | 内置模块粒度与页面替换 | 只能整模块禁用，不能替换单个内置页面 | P05 | 页面禁用或新 Page ID 替换方案有测试，且不改 core |
+| G3 | 公共装配门面 | 业务 `cmd` 需手工组装 | P05 已实施 | `easyadmin.New/Use/WithWebAssets/Run`；examples/biz `cmd` 只 import 公开包并可构建启动 |
+| G4 | Registrar 桥接未导出 | 自定义 `cmd` 复制私有适配器 | P05 已实施 | `easyadmin.NewRegistrar` 导出，框架内私有桥接已删除 |
+| G5 | CLI、模板、示例缺失 | 无法 `new`/`module add` | P05 已实施 | CLI 子命令 + templates + examples/biz；生成项目构建测试通过 |
+| G6 | 内置模块粒度与页面替换 | 只能整模块禁用，不能替换单个内置页面 | P05 已实施 | `system.WithDisabledPages` + 同路径新 Page ID 替换有测试，不改 core |
 | G7 | Manifest 与 entries 一致性测试 | 可能出现菜单有页面、前端打不开 | P03 | 架构测试覆盖 core 页面与业务 fixture |
 | G8 | 真实项目零改内核验证 | 缺少外部项目证据 | P06 | 两个真实项目升级、启动；业务资产/SQL 未被改写 |
 

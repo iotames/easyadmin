@@ -71,4 +71,4 @@ CLI 单测、模板 golden test、干净目录 e2e、生成项目 go test/build�
 
 | 日期 | 变更 | 验证证据 | 偏差/遗留 |
 |---|---|---|---|
-| 待实施 | - | - | - |
+| 2026-12-01 | STEP1-STEP6 全部实施：门面/CLI/模板/module add/lint/页面选项/examples+biz/文档 | go test ./...、go vet ./...、生产构建、examples/biz 端到端实测全绿 | 业务 SQL 装载与结构同步器为已知边界（见 DESIGN_PLAN §11） |
