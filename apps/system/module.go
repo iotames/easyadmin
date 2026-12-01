@@ -8,6 +8,7 @@ import (
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
 	"github.com/iotames/easyadmin/infra/storage"
+	"github.com/iotames/easyadmin/infra/tasks"
 	"github.com/iotames/easyadmin/kernel/module"
 )
 
@@ -24,6 +25,8 @@ func permissionDefs() []module.PermissionMeta {
 		{Code: "system.file.write", Name: "管理文件"},
 		{Code: "system.server.read", Name: "查看服务器"},
 		{Code: "system.server.write", Name: "管理服务器"},
+		{Code: "system.task.read", Name: "查看任务"},
+		{Code: "system.task.write", Name: "管理任务"},
 	}
 }
 
@@ -41,6 +44,8 @@ type Module struct {
 	manifestSource ManifestSource
 	config         ConfigLister
 	fileStorage    *storage.Local
+	taskCenter     *tasks.PersistedCenter
+	taskRegistry   *tasks.HandlerRegistry
 }
 
 // ConfigLister 提供只读配置元数据（通常由 infra/conf.Manager 实现）。
@@ -61,6 +66,11 @@ func WithFileStorage(s *storage.Local) Option {
 	return func(m *Module) { m.fileStorage = s }
 }
 
+// WithTasks 注入持久化任务中心与 handler 注册表；未注入时任务查询 API 返回 503。
+func WithTasks(c *tasks.PersistedCenter, reg *tasks.HandlerRegistry) Option {
+	return func(m *Module) { m.taskCenter, m.taskRegistry = c, reg }
+}
+
 // New 创建系统模块。catalog 用于按权限过滤菜单。
 func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 	m := &Module{}
@@ -75,6 +85,12 @@ func New(d *db.DB, catalog *httpapi.Catalog, opts ...Option) *Module {
 	})
 	m.sys.SetConfig(m.config)
 	m.sys.fileStorage = m.fileStorage
+	if m.taskCenter != nil {
+		m.sys.taskCenter = m.taskCenter
+		if m.taskCenter != nil {
+			m.sys.taskStore, m.sys.taskRegistry = m.taskCenter.Store(), m.taskRegistry
+		}
+	}
 	m.sys.servers = NewServerService(m.sys.store, func() string {
 		if m.credentialKey == nil {
 			return ""
@@ -98,6 +114,9 @@ func (Module) Manifest() module.Manifest {
 			{ID: "system.roles", Title: "角色管理", Path: "/system/roles", Menu: "系统", Order: 20, Perm: "system.role.read"},
 			{ID: "system.audit", Title: "审计日志", Path: "/system/audit", Menu: "系统", Order: 30, Perm: "system.audit.read"},
 			{ID: "system.config", Title: "配置中心", Path: "/system/config", Menu: "系统", Order: 40, Perm: "system.config.read"},
+			{ID: "system.tasks", Title: "任务中心", Path: "/system/tasks", Menu: "系统", Order: 50, Perm: "system.task.read"},
+			{ID: "system.files", Title: "文件管理", Path: "/system/files", Menu: "系统", Order: 60, Perm: "system.file.read"},
+			{ID: "system.servers", Title: "服务器管理", Path: "/system/servers", Menu: "系统", Order: 70, Perm: "system.server.read"},
 			{ID: "profile", Title: "个人资料", Path: "/profile", Order: 99},
 		},
 		Permissions: permissionDefs(),

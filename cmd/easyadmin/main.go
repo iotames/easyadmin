@@ -23,6 +23,9 @@ import (
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
 	"github.com/iotames/easyadmin/infra/logx"
+	"github.com/iotames/easyadmin/infra/scheduler"
+	"github.com/iotames/easyadmin/infra/storage"
+	"github.com/iotames/easyadmin/infra/tasks"
 	kernelapp "github.com/iotames/easyadmin/kernel/app"
 	"github.com/iotames/easyadmin/kernel/module"
 	"github.com/iotames/easyadmin/webui"
@@ -89,7 +92,28 @@ func run(args []string) error {
 
 	router := httpapi.NewRouter()
 	catalog := httpapi.NewCatalog()
-	sysModule := system.New(database, catalog, system.WithConfig(manager))
+	// 运营基础设施装配：任务中心（含持久化与恢复）、调度器、本地文件存储。
+	taskRegistry := tasks.NewHandlerRegistry()
+	taskCenter := tasks.New(time.Now().Unix())
+	persisted := tasks.NewPersistedCenter(taskCenter, tasks.NewSQLStore(database), taskRegistry)
+	if err := persisted.RecoverInterrupted(context.Background()); err != nil {
+		return fmt.Errorf("任务恢复收口: %w", err)
+	}
+	fileStore, err := storage.NewLocal(filepath.Join(cfg.DataDir, "files"), 100<<20)
+	if err != nil {
+		return fmt.Errorf("初始化文件存储: %w", err)
+	}
+	sched, err := scheduler.New(scheduler.Deps{
+		Store:    scheduler.NewSQLStore(database, func(string) (string, bool) { return "", false }),
+		Tasks:    taskCenter,
+		Config:   func(string) (string, bool) { return "", false },
+		Location: time.Local,
+	})
+	if err != nil {
+		return fmt.Errorf("装配调度器: %w", err)
+	}
+	sysModule := system.New(database, catalog, system.WithConfig(manager),
+		system.WithFileStorage(fileStore), system.WithTasks(persisted, taskRegistry))
 	modules := builtinModules(sysModule)
 
 	runtime, err := kernelapp.New(kernelapp.Options{Name: "easyadmin", Version: version, Modules: modules})
@@ -115,6 +139,9 @@ func run(args []string) error {
 	if err := runtime.Start(ctx); err != nil {
 		_ = listener.Close()
 		return fmt.Errorf("启动应用: %w", err)
+	}
+	if err := sched.Start(ctx); err != nil {
+		return fmt.Errorf("启动调度器: %w", err)
 	}
 	server := &http.Server{
 		Handler: httpapi.NewHandler(httpapi.HandlerOptions{

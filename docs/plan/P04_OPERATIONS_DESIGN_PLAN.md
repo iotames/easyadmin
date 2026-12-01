@@ -310,3 +310,16 @@ sys_schedule 的 SQL 见 DATA_DICT.md §4.3，避免复制第二套表定义。�
 | 日期 | 评审人 | 结论 | 需调整事项 |
 |---|---|---|---|
 | 2026-12-01 | 用户（经代理三轮核对：设计↔宪法、设计↔代码现状、设计↔数据字典交叉一致） | APPROVED | 无 |
+
+## 12. 验收结论与已知边界（P04 实施）
+
+验收结论：2026-12-01 完成实施，`go vet ./...` 与 `go test ./...` 全绿；WebUI 测试面 52 例通过；任务/文件/服务器三页面浏览器实看正常。
+
+已交付：任务持久化（sys_task/sys_task_log，pending→running→终态状态机、ErrBusy 回滚、启动收口 interrupted、幂等重试）；Scheduler SQL Store（config_key 实时启停）；infra/storage 本地内容寻址存储与 sys_file 引用账本；sys_server 服务器管理（AES-GCM 密文、known_hosts 失败关闭）；任务/文件/服务器运维页面与查询 API；组合根显式装配。
+
+已知边界（本期不做/待后续）：
+- 调度查询/编辑 API 与页面延后至首批业务调度定义（本期无内置调度定义，scheduler 已装配但零定义）。
+- 物理清理任务待调度定义接入后交付；引用账本判据接口已就绪。
+- 任务日志 `after_seq` 增量拉取与 children 端点随子任务场景交付。
+- Application/Access 日志查询无真实 reader/index，不开放页面（设计红线）。
+- sys_datasource 未进本期；服务器"被数据源引用不得删除"保护随该表落库补充。

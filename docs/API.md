@@ -350,6 +350,8 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 | POST | `/api/system/tasks/{task_no}/retry` | 重试（需该 kind 注册重试函数） |
 | GET | `/api/system/tasks/{task_no}/children` | 子任务 |
 
+> 实现状态（P04）：列表/详情/日志/取消/重试已实现；`children` 端点与日志 `after_seq` 增量拉取随子任务场景交付。取消语义：任务执行体在协作式落点停止；重启遗留 running 记录收口为 `interrupted`，不提供取消。重试仅对注册为幂等可重试的 kind 开放，新任务号 + attempt 递增。
+
 任务状态：`pending`、`running`、`success`、`failed`、`cancelled`、`skipped`、`interrupted`。
 
 进度：
@@ -374,6 +376,8 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 | PUT | `/api/system/schedules/{name}` | 修改开关与周期 |
 | POST | `/api/system/schedules/{name}/run` | 手动触发一次 |
 
+> 实现状态（P04）：SQL Store 已落地（sys_schedule，启停由 config_key 实时计算）；调度查询/编辑 API 与页面随首批业务调度定义交付，本期无内置调度定义。
+
 规则：
 
 - 周期为 1~525600 分钟，由 `plan_key` 指向的配置项提供；`plan_key` 为空时使用代码注册的 Plan，只读；
@@ -391,6 +395,8 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 | GET | `/api/system/audit` | 审计查询 |
 
 运行日志查询参数：`level`、`from`、`to`、`keyword`、`page`、`page_size`。
+
+> 实现状态（P04）：Application/Access 日志查询接口未开放（无真实 reader/index 不提供查询页面）；任务日志经 `/api/system/tasks/{no}/logs` 查询。
 
 审计查询参数：`actor_id`、`action`、`outcome`、`from`、`to`、`page`、`page_size`；`outcome` 取 `success` / `failure` / `denied`，响应逐条返回该字段。
 
@@ -411,9 +417,9 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 
 - 上传大小上限可配，默认 32MB；
 - 文件名只用于展示，对象 key 由服务端生成；
-- 相同内容重复上传时复用已有对象记录并恢复软删除标记，不产生重复物理文件；
+- 相同内容重复上传时新增逻辑记录、物理对象按内容寻址复用（sys_file 行即引用账本，见 DATA_DICT）；
 - 下载必须鉴权，不得直接暴露存储目录；
-- 删除前检查业务引用，或明确标记为待清理。
+- 删除为软删；物理清理由引用账本判据（某 object_key 无未删记录且软删超保留期）在保留期清理任务执行（本期清理任务待调度定义接入后交付）。
 
 ## 14. 健康探针
 

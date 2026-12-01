@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +65,15 @@ type PersistStore interface {
 	GetTask(ctx context.Context, taskNo string) (TaskRecord, error)
 	ListTasks(ctx context.Context, filter TaskFilter) ([]TaskRecord, int, error)
 	AppendLog(ctx context.Context, taskNo string, level, message string, at time.Time) error
+	ListLogs(ctx context.Context, taskNo string, limit int) ([]TaskLog, error)
+}
+
+// TaskLog 任务日志条目。
+type TaskLog struct {
+	Seq       int64
+	Level     string
+	Message   string
+	CreatedAt time.Time
 }
 
 // Handler 注册的持久化任务类型：kind 是稳定标识，payload 经参数传入不落库（任务记录只存脱敏摘要）。
@@ -102,6 +112,18 @@ func (r *HandlerRegistry) Get(kind string) (Handler, bool) {
 	defer r.mu.RUnlock()
 	h, ok := r.handlers[strings.ToLower(strings.TrimSpace(kind))]
 	return h, ok
+}
+
+// Kinds 返回已注册 kind 清单（字母序，供前端下拉）。
+func (r *HandlerRegistry) Kinds() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]string, 0, len(r.handlers))
+	for k := range r.handlers {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // SubmitReq 提交持久化任务。
@@ -288,6 +310,9 @@ func (p *PersistedCenter) Cancel(taskNo string) (Task, string, bool) {
 }
 
 func (p *PersistedCenter) Center() *Center { return p.center }
+
+// Store 暴露持久化存储（只读查询面）。
+func (p *PersistedCenter) Store() PersistStore { return p.store }
 
 // newTaskNo 生成全局唯一任务号：UTC 时间戳 + 8 字节随机（跨重启不重复）。
 func newTaskNo() (string, error) {

@@ -48,6 +48,11 @@ func (s *System) registerRoutes(reg module.Registrar) error {
 		{"PUT /api/system/servers/{id}", s.protected("system.server.write", s.handleUpdateServer)},
 		{"DELETE /api/system/servers/{id}", s.protected("system.server.write", s.handleDeleteServer)},
 		{"POST /api/system/servers/{id}/test", s.protected("system.server.write", s.handleTestServer)},
+		{"GET /api/system/tasks", s.protected("system.task.read", s.handleListTasks)},
+		{"GET /api/system/tasks/{no}/logs", s.protected("system.task.read", s.handleTaskLogs)},
+		{"GET /api/system/tasks/{no}", s.protected("system.task.read", s.handleGetTask)},
+		{"POST /api/system/tasks/{no}/cancel", s.protected("system.task.write", s.handleCancelTask)},
+		{"POST /api/system/tasks/{no}/retry", s.protected("system.task.write", s.handleRetryTask)},
 	}
 	for _, rt := range routes {
 		if err := reg.Handle(rt.pattern, rt.handler); err != nil {

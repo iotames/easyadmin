@@ -117,7 +117,10 @@ export async function request(method, path, options) {
   const url = (config.baseUrl || '') + path + queryString(opts.query);
   const headers = { Accept: 'application/json', 'X-Requested-With': 'fetch' };
   let body;
-  if (opts.body !== undefined && opts.body !== null) {
+  if (opts.body instanceof FormData) {
+    // 表单上传：交给浏览器生成 multipart 边界，不手工设置 Content-Type。
+    body = opts.body;
+  } else if (opts.body !== undefined && opts.body !== null) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }

@@ -150,11 +150,14 @@ suite('core', () => {
     eq(parsePath('/', '').path, '/');
   });
 
-  test('core/pages.js 注册六个核心页面入口', async () => {
+  test('core/pages.js 注册核心页面入口（清单以 pages.js 为唯一事实源）', async () => {
     await import('../assets/core/pages.js');
-    deepEq(registeredEntries().sort(), [
-      'dashboard', 'profile', 'system.audit', 'system.config', 'system.roles', 'system.users',
-    ]);
+    // 测试与生产同源：不复制页面清单，只验证核心页面全部登记（缺一个都算红）。
+    const required = ['dashboard', 'profile', 'system.audit', 'system.config', 'system.roles', 'system.users'];
+    const registered = registeredEntries();
+    for (const id of required) {
+      ok(registered.indexOf(id) >= 0, '缺核心页面入口: ' + id);
+    }
   });
 
   test('registerEntries 合并业务页面并拒绝重复 ID', async () => {

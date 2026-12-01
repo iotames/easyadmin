@@ -17,6 +17,7 @@ import (
 	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
 	"github.com/iotames/easyadmin/infra/storage"
+	"github.com/iotames/easyadmin/infra/tasks"
 )
 
 // SuperAdminCode 是内置超级管理员角色码。
@@ -35,6 +36,9 @@ type System struct {
 	config        ConfigLister
 	fileStorage   *storage.Local
 	servers       *ServerService
+	taskStore     tasks.PersistStore
+	taskRegistry  *tasks.HandlerRegistry
+	taskCenter    *tasks.PersistedCenter
 	setupMu       sync.Mutex
 }
 

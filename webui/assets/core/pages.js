@@ -11,6 +11,9 @@ export const CORE_PAGES = {
   'system.roles': () => import('../pages/system/roles/index.js'),
   'system.audit': () => import('../pages/system/audit/index.js'),
   'system.config': () => import('../pages/system/config/index.js'),
+  'system.tasks': () => import('../pages/system/tasks/index.js'),
+  'system.files': () => import('../pages/system/files/index.js'),
+  'system.servers': () => import('../pages/system/servers/index.js'),
 };
 
 registerEntries(CORE_PAGES);

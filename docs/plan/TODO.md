@@ -17,7 +17,7 @@
 | 2 | P04/STEP2_scheduler_sql.md | Scheduler SQL Store 与双写一致性 | 1 | 已实施 |
 | 3 | P04/STEP3_storage_files.md | 本地存储与 sys_file 文件服务 | 1 | 已实施 |
 | 4 | P04/STEP4_servers.md | SSH 服务器管理（sys_server + infra/credential） | 3 | 已实施 |
-| 5 | P04/STEP5_ops_ui_cleanup.md | 运维 API/UI、日志查询、清理与文档同步、终验 | 1-4 | 待实施 |
+| 5 | P04/STEP5_ops_ui_cleanup.md | 运维 API/UI、日志查询、清理与文档同步、终验 | 1-4 | 已实施 |
 
 ## §2 执行期红线（摘录自仓库法）
 - 不引入 ORM；SQL 外置参数化；结构同步只加法。
@@ -32,3 +32,4 @@
 | 2026-12-01 | Codex | STEP2 | Scheduler SQL Store 落地（Enabled 按配置实时计算）；双写接线归 STEP5 组合根 |
 | 2026-12-01 | Codex | STEP3 | infra/storage 本地内容寻址存储 + sys_file 文件 API（上传/列表/下载/软删） |
 | 2026-12-01 | Codex | STEP4 | sys_server 结构 + 服务器管理 API（复用 credential 校验/AES-GCM/连接测试） |
+| 2026-12-01 | Codex | STEP5 | 组合根接线、运维 API/UI 三页面、WebUI 测试面修正、文档同步、终验全绿 |

@@ -204,3 +204,32 @@ func (s *SQLStore) AppendLog(ctx context.Context, taskNo, level, message string,
 		taskNo, seq, level, message, fmtT(at))
 	return err
 }
+
+// ListLogs 任务日志（seq 升序，limit 上限 500）。
+func (s *SQLStore) ListLogs(_ context.Context, taskNo string, limit int) ([]TaskLog, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := s.q().Query(
+		`SELECT seq, level, message, created_at FROM sys_task_log WHERE task_no = ? ORDER BY seq ASC LIMIT ?`, taskNo, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TaskLog{}
+	for rows.Next() {
+		var l TaskLog
+		var created string
+		if err := rows.Scan(&l.Seq, &l.Level, &l.Message, &created); err != nil {
+			return nil, err
+		}
+		if t := parseT(created); t != nil {
+			l.CreatedAt = *t
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
