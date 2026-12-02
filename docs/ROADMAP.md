@@ -1,6 +1,6 @@
 # EasyAdmin 七期建设路线图
 
-> 状态：P00-P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus M0-M8 已全部实施并验收，待用户确认归档（执行状态见 `docs/plan/TODO.md`）。每期在计划目录根部配对 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md`，已完成项目归档到 `docs/done/`。计划治理以 `docs/plan/README.md` 为唯一权威。
+> 状态：P00-P07 已实施、验收并归档（P07 归档于 2026-12-02）。每期在计划目录根部配对 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md`，已完成项目归档到 `docs/done/`。计划治理以 `docs/plan/README.md` 为唯一权威。
 
 ## 1. 总体策略
 
@@ -256,7 +256,7 @@ OIDC/LDAP、多租户、分布式会话、复杂策略引擎和外部 API Token 
 
 ## 12. 计划文件
 
-计划目录遵循 `docs/plan/README.md`：在进行的项目把 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md` 成对放在 `docs/plan/` 根部（P07 已形成设计/实施计划一对，均待确认；尚未开工）；开工后执行明细 `STEPn_*.md` 放入同名项目子目录。已完成项目按宪法归档到 `docs/done/`，执行期文档不留在计划目录。
+计划目录遵循 `docs/plan/README.md`：在进行的项目把 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md` 成对放在 `docs/plan/` 根部（P07 已验收归档）；开工后执行明细 `STEPn_*.md` 放入同名项目子目录。已完成项目按宪法归档到 `docs/done/`，执行期文档不留在计划目录。
 
 | 阶段 | 设计计划 | 实施计划 |
 |---|---|---|
@@ -267,4 +267,4 @@ OIDC/LDAP、多租户、分布式会话、复杂策略引擎和外部 API Token 
 | P04 | `docs/done/P04_OPERATIONS_DESIGN_PLAN.md`（已归档） | — |
 | P05 | `docs/done/P05_CLI_ECOSYSTEM_DESIGN_PLAN.md`（已归档） | — |
 | P06 | `docs/done/P06_STABILITY_RELEASE_DESIGN_PLAN.md`（已归档） | — |
-| P07 | `docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md`（统一 Agent-plus 设计，待确认） | `docs/plan/P07_AGENT_PLUS_IMPL_PLAN.md`（草稿） |
+| P07 | `docs/done/P07_AGENT_PLUS_DESIGN_PLAN.md`（已归档） | — |

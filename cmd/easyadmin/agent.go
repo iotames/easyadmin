@@ -33,6 +33,10 @@ func cmdAgent(args []string) int {
 		fmt.Fprintf(os.Stderr, "easyadmin agent: 不支持的输出格式 %q\n", format)
 		return 2
 	}
+	if len(rest) == 0 {
+		fmt.Fprintln(os.Stderr, "easyadmin agent: 用法 agent inspect [--format json] | agent capabilities [--format json]")
+		return 2
+	}
 	switch rest[0] {
 	case "inspect":
 		return agentInspect(format)

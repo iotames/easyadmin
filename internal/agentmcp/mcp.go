@@ -108,12 +108,12 @@ func ServeStdio(r io.Reader, w io.Writer) error {
 		if line == "" {
 			continue
 		}
-		out, code := Handle([]byte(line))
+		out, _ := Handle([]byte(line))
+		if out == nil {
+			continue // 通知（无 ID）不回包，也不输出空行
+		}
 		if _, err := w.Write(append(out, '\n')); err != nil {
 			return err
-		}
-		if code == 0 {
-			continue
 		}
 	}
 	return scanner.Err()

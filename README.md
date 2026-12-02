@@ -2,7 +2,7 @@
 
 > 基于自研 easy 系列的 Go 中后台框架。强调显式装配、统一基础设施入口、SQL-first、原生 ESM 和可独立升级。
 
-**状态：** P00–P06 已完成并归档；P07 Agent-plus 已全部实施并验收（M0-M8），待用户确认归档。
+**状态：** P00–P07 已完成并归档（P07 归档于 2026-12-02）。
 
 ## 快速开始
 
@@ -28,7 +28,7 @@ go run ./cmd/myapp
 
 目标是在**业务项目根目录**让 Agent 先识别项目自身的业务模块，再发现和复用 EasyAdmin 的公共基础设施与内置能力，按正式契约完成开发和验证。
 
-P07 Agent-plus 设计已定稿并开工；M0-M8 已全部实施并验收：缺陷修复、`App.UseFactory` 接线、Agent 工程入口包、`easyadmin agent` 只读入口、结构化检查核心、任务计划模板、安全写操作边界、MCP stdio 适配器、只读升级影响分析与端到端开发闭环。实施方案见 [P07 设计计划](docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md) 与 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
+P07 Agent-plus 设计已定稿并开工；M0-M8 已全部实施并验收：缺陷修复、`App.UseFactory` 接线、Agent 工程入口包、`easyadmin agent` 只读入口、结构化检查核心、任务计划模板、安全写操作边界、MCP stdio 适配器、只读升级影响分析与端到端开发闭环。实施方案见 [P07 设计计划](docs/done/P07_AGENT_PLUS_DESIGN_PLAN.md)（已归档）与 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
 
 ## 核心能力
 
@@ -42,7 +42,7 @@ P07 Agent-plus 设计已定稿并开工；M0-M8 已全部实施并验收：缺�
 - [架构设计](docs/ARCHITECTURE.md) · [组件清单](docs/COMPONENTS.md) · [开发规范](docs/CONVENTIONS.md)
 - [API 契约](docs/API.md) · [数据字典](docs/DATA_DICT.md) · [前端规范](docs/FRONTEND.md)
 - [脚手架与升级](docs/SCAFFOLD_AND_UPGRADE.md) · [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)
-- [建设路线图](docs/ROADMAP.md) · [P07 设计计划](docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md) · [P07 实施计划](docs/plan/P07_AGENT_PLUS_IMPL_PLAN.md)
+- [建设路线图](docs/ROADMAP.md) · [P07 设计计划](docs/done/P07_AGENT_PLUS_DESIGN_PLAN.md)
 
 ## 本地开发
 

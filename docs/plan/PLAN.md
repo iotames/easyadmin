@@ -15,6 +15,6 @@
 | P04 | [P04_OPERATIONS_DESIGN_PLAN](../done/P04_OPERATIONS_DESIGN_PLAN.md)（已归档） | — | P03 |
 | P05 | [P05_CLI_ECOSYSTEM_DESIGN_PLAN](../done/P05_CLI_ECOSYSTEM_DESIGN_PLAN.md)（已归档） | — | P04 |
 | P06 | [P06_STABILITY_RELEASE_DESIGN_PLAN](../done/P06_STABILITY_RELEASE_DESIGN_PLAN.md)（已归档） | — | P05 |
-| P07 | [P07_AGENT_PLUS_DESIGN_PLAN](P07_AGENT_PLUS_DESIGN_PLAN.md)（Agent 原生工程体系；待确认） | [P07_AGENT_PLUS_IMPL_PLAN](P07_AGENT_PLUS_IMPL_PLAN.md)（草稿） | P06（已满足） |
+| P07 | [P07_AGENT_PLUS_DESIGN_PLAN](../done/P07_AGENT_PLUS_DESIGN_PLAN.md)（已归档） | — | P06（已满足） |
 
-P07 是唯一的 AI Agent 工程专项，覆盖项目规则、上下文发现、结构化检查、工程工作流、缺陷三轮审核、安全写操作、MCP 适配和长期演进。M0-M8 是 P07 内部的实施阶段，不是新的 P08。MCP 不再单独立项，避免重复建设能力目录、检查器、脚手架和文档。
+P07（AI Agent 工程专项）已验收归档；M0-M8 是其内部实施切片，不设 P08。

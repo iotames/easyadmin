@@ -65,7 +65,14 @@ func Inspect(dir string) (*Snapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取 go.mod: %w", err)
 	}
-	mf, err := modfile.Parse("go.mod", data, nil)
+	// fix 兜底：Go 工具链允许 require 版本为 latest 等待解析值，
+	// 非语义版本替换为占位值即可两者兼容；不能用 ParseLax，它不解析 replace。
+	mf, err := modfile.Parse("go.mod", data, func(_, vers string) (string, error) {
+		if strings.HasPrefix(vers, "v") {
+			return vers, nil
+		}
+		return "v0.0.0", nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("解析 go.mod: %w", err)
 	}

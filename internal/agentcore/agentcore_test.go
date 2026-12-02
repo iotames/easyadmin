@@ -106,3 +106,17 @@ func TestCapabilityCatalogGuards(t *testing.T) {
 		t.Fatal("未登记能力应报错")
 	}
 }
+
+// TestInspectToleratesLatestVersion 回归：Go 工具链合法的 latest 版本不应导致快照失败。
+// 脚手架 --no-build 生成的 go.mod 即此形态，tidy 之前 Agent 只读入口也必须可用。
+func TestInspectToleratesLatestVersion(t *testing.T) {
+	dir := t.TempDir()
+	writeGoMod(t, dir, "module example.com/shop\n\ngo 1.26\n\nrequire github.com/iotames/easyadmin latest\n")
+	snap, err := Inspect(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Kind != KindBusiness || snap.ModulePath != "example.com/shop" {
+		t.Fatalf("快照解析错误: %+v", snap)
+	}
+}
