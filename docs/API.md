@@ -178,7 +178,7 @@
     },
     "permissions": ["system.user.read", "system.user.write"],
     "menus": [],
-    "features": { "tasks": true, "schedules": true, "files": true },
+    "features": { "auth": true },
     "csrf_token": "..."
   }
 }
@@ -376,7 +376,7 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 | PUT | `/api/system/schedules/{name}` | 修改开关与周期 |
 | POST | `/api/system/schedules/{name}/run` | 手动触发一次 |
 
-> 实现状态（P04）：SQL Store 已落地（sys_schedule，启停由 config_key 实时计算）；调度查询/编辑 API 与页面随首批业务调度定义交付，本期无内置调度定义。
+> 实现状态：调度器内核与 `sys_schedule` SQL Store 已落地，但调度查询/编辑 API 与页面尚未实现（P06 验收实测 404），上述端点暂不可调用。
 
 规则：
 
@@ -396,7 +396,7 @@ P03 响应：`{ok:true,data:{items:[...]},meta}`。配置项对象：
 
 运行日志查询参数：`level`、`from`、`to`、`keyword`、`page`、`page_size`。
 
-> 实现状态（P04）：Application/Access 日志查询接口未开放（无真实 reader/index 不提供查询页面）；任务日志经 `/api/system/tasks/{no}/logs` 查询。
+> 实现状态：Application/Access 日志查询接口未实现（P06 验收实测 `GET /api/system/logs` 404）；任务日志经 `/api/system/tasks/{no}/logs` 查询。
 
 审计查询参数：`actor_id`、`action`、`outcome`、`from`、`to`、`page`、`page_size`；`outcome` 取 `success` / `failure` / `denied`，响应逐条返回该字段。
 

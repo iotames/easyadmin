@@ -95,6 +95,10 @@
 2. SQLite 默认 DSN 不跟随 `--data-dir`（`infra/conf/impl.go`）。
 3. 未注入版本时 `easyadmin new` 生成非法 go.mod（`cmd/easyadmin/new.go`）。
 
+### 终验复核（2026-12-02 黑盒验收）
+
+全量 `go test ./...`、`go vet ./...`、生产构建与 ldflags 版本注入全部通过。HTTP 层黑盒实测：探针、初始化、登录、用户/角色/权限/配置/审计/任务/文件 API 正常；未登录 401、缺 CSRF 403、字段校验 422（含可定位 fields）符合契约；前端内核与各页面模块资源可达。`/api/system/schedules` 与 `/api/system/logs` 实测 404，与 `docs/API.md` 原标注（P04 已交付）不符，按代码为准已修正文档标注为未实现（调度器内核与 sys_schedule Store 已落地，仅 HTTP API 未交付）；meta `features` 示例同步修正为实际值 `{auth:true}`。
+
 ## 12. 设计确认记录
 
 | 日期 | 评审人 | 结论 | 需调整事项 |

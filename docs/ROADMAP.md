@@ -256,7 +256,7 @@ OIDC/LDAP、多租户、分布式会话、复杂策略引擎和外部 API Token 
 
 ## 12. 计划文件
 
-计划目录遵循 `docs/plan/README.md`：在进行的项目把 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md` 成对放在 `docs/plan/` 根部（当前 P06 共 1 对、2 份；另有 P07 设计初稿 1 份，未成对，待设计定稿后再建实施计划）；开工后执行明细 `STEPn_*.md` 放入同名项目子目录。已完成项目按宪法归档到 `docs/done/`，执行期文档不留在计划目录。
+计划目录遵循 `docs/plan/README.md`：在进行的项目把 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md` 成对放在 `docs/plan/` 根部（当前无成对实施项目；另有 P07 设计初稿 1 份，未成对，待设计定稿后再建实施计划）；开工后执行明细 `STEPn_*.md` 放入同名项目子目录。已完成项目按宪法归档到 `docs/done/`，执行期文档不留在计划目录。
 
 | 阶段 | 设计计划 | 实施计划 |
 |---|---|---|
@@ -266,5 +266,5 @@ OIDC/LDAP、多租户、分布式会话、复杂策略引擎和外部 API Token 
 | P03 | `docs/done/P03_WEBUI_DESIGN_PLAN.md`（已归档） | — |
 | P04 | `docs/done/P04_OPERATIONS_DESIGN_PLAN.md`（已归档） | — |
 | P05 | `docs/done/P05_CLI_ECOSYSTEM_DESIGN_PLAN.md`（已归档） | — |
-| P06 | `docs/plan/P06_STABILITY_RELEASE_DESIGN_PLAN.md` | `docs/plan/P06_STABILITY_RELEASE_IMPL_PLAN.md` |
+| P06 | `docs/done/P06_STABILITY_RELEASE_DESIGN_PLAN.md`（已归档） | — |
 | P07 | `docs/plan/P07_MCP_DESIGN_PLAN.md`（初稿，待定稿） | 待定稿后建立 |
