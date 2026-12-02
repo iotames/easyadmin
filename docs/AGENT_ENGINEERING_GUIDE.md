@@ -15,23 +15,48 @@ Agent-plus 不替代 Codex 等编程 Agent，而是提供统一、可验证的�
 
 MCP 只负责把 EasyAdmin 工程能力接入支持 MCP 的 Agent。Agent 自身的文件编辑、终端和 Git 能力仍由执行器提供；MCP 不取代它们。
 
-## 2. 两种接入模式
+## 2. 工作区边界与 Agent 接入
 
-### 2.1 CLI-only：不配置 MCP
+### 2.1 先确定 Agent 正在开发哪一个仓库
+
+EasyAdmin 有两种不能混为一谈的工程上下文：
+
+| 当前任务 | Agent 应进入的工作根目录 | 可以读取的事实 |
+|---|---|---|
+| 修改 EasyAdmin 框架 | EasyAdmin 源码仓库根目录 | 根部 `AGENTS.md`、`docs/ARCHITECTURE.md`、`docs/COMPONENTS.md`、`docs/CONVENTIONS.md`、`docs/plan/README.md`，以及 `kernel/`、`infra/`、`apps/` 等源码 |
+| 开发实际业务系统 | 业务项目自己的仓库根目录 | 业务项目自己的 `go.mod`、`cmd/<app>/`、`apps/<domain>/`、`webui/`、`config/`、SQL、测试与项目文档 |
+
+业务项目通过 Go module 依赖 EasyAdmin，并不会自动拥有框架源码仓库的目录和文档。除非业务项目显式使用 submodule、workspace 或本地 `replace`，否则不应在业务项目根目录查找框架的 `AGENTS.md`、`docs/ARCHITECTURE.md` 或 `docs/plan/README.md`。即使存在本地源码接入，也应先通过 Go module/workspace 的真实解析结果定位，不能猜测本地缓存路径。
+
+`examples/biz` 是框架仓库内用于验证公开消费方式的示例项目；它既能引用本地框架源码，也不代表外部业务项目会拥有相同目录。判断 Agent 的读取路径必须以当前工作区实际存在的文件和依赖解析结果为准。
+
+### 2.2 当前版本的真实状态（P07 尚未实施）
+
+当前 `templates/app` 生成的业务项目包含 `README.md`、`go.mod`、`cmd/<app>/main.go`、`apps/`、`webui/` 等基础骨架，**尚不生成业务项目自己的 `AGENTS.md`、`docs/engineering/` 或 EasyAdmin Skill**。框架源码仓库根部的 `AGENTS.md` 只约束框架仓库中的工作，不能当作外部业务项目已经具备的规则文件。
+
+当前可以在业务项目根目录启动 Codex CLI、IDE Agent 或其他执行器，但尚未有 P07 生成的项目规则包和能力发现工具。此时应让 Agent 先检查真实目录、`go.mod` 和组合根，再依据实际解析出的 EasyAdmin 版本查找公开契约；不要把未来模板文件写成当前必读项。
+
+### 2.3 P07 交付后的标准方式
+
+M1 完成后，`easyadmin new` 将为每个业务项目生成精简版 `AGENTS.md`、工程工作流、项目契约占位、命令说明和 EasyAdmin Skill。业务开发者应在**业务项目根目录**启动所选 Agent，让它从项目自身规则入口开始工作，再按任务按需加载正式契约和 Skill。
+
+M2 完成后，Agent 可识别当前是框架源码仓库还是业务消费项目，并解析该项目实际使用的 EasyAdmin module 版本和源码位置；M2 的能力目录会区分“公开包存在”“模块契约可登记”和“框架托管实例已可注入”，不再把三者混为一谈。
+
+### 2.4 CLI-only：不配置 MCP
 
 这是默认模式，也是必须长期支持的模式。
 
 1. 使用 EasyAdmin CLI 创建业务项目。
-2. 在项目根目录启动 Codex CLI 或其他 Agent。
-3. Agent 读取项目根部 AGENTS.md，再按任务需要读取 docs/engineering/ 和 Skill。
+2. 在业务项目根目录启动所选 Agent。
+3. Agent 读取业务项目本身的规则、项目契约和当前版本可用的 EasyAdmin 公开能力。
 4. Agent 使用已有 CLI、Go 命令和项目测试完成开发。
-5. 设计、进度和验证证据写入项目仓库。
+5. 设计、进度和验证证据写入业务项目仓库。
 
 CLI-only 不依赖 MCP 服务是否运行，也不需要远程服务。
 
-### 2.2 MCP-assisted：通过 MCP 提供工程能力
+### 2.5 MCP-assisted：通过 MCP 提供工程能力
 
-P07 的 M6 完成后，可将本机 easyadmin mcp 配置为 MCP stdio server。具体配置项和文件位置必须以目标客户端的当前版本为准，由本指南相应客户端的验证小节提供。
+P07 的 M6 完成后，可将本机 `easyadmin mcp` 配置为 MCP stdio server。具体配置项和文件位置必须以目标客户端的当前版本为准，由本指南相应客户端的验证小节提供。
 
 建议调用顺序：
 
@@ -56,6 +81,7 @@ MCP 工具默认只读；生成类操作必须指定目标目录并受路径边�
 | 项目上下文 | 依赖代码和文档人工读取 | 离线静态快照 + 应用显式运行时快照 |
 | 能力与契约发现 | 人工查阅正式文档/源码 | CLI 与 MCP 共用的目录/契约查询 |
 | 工程工作流 | 仓库计划宪法已存在 | 业务项目可复用的工作流、三轮缺陷协议和续传模板 |
+| 框架基础设施运行时接线 | `infra/*` 包已有部分公开 API；`App.Use` 当前没有把框架托管的 DB/Logger/Storage/Tasks 等实例交给外部模块的接口 | M0 先确定并验证向后兼容的类型化接线契约；能力目录按真实状态区分 | 
 | MCP | 尚未交付 | 可选协议适配器，不进入业务运行时 |
 
 当前 CLI 用法以源码为准。创建项目时需要提供 Go module path 和项目目录名，例如：
@@ -68,6 +94,21 @@ easyadmin module add orders --title="订单"
 
 > 注意：以上示例说明当前 CLI 的参数形态；在 M0 修复模块生成失败回滚前，模块生成不应被视为具有事务安全保障。P07 规划命令不得提前当成当前已存在命令。
 
+### 当前阶段可直接交给 Agent 的只读探测任务
+
+以下任务适用于当前生成的业务项目；它只要求 Agent 读取真实存在的项目文件，不假设框架仓库文档已经复制到业务项目：
+
+~~~text
+当前工作目录就是要开发的 EasyAdmin 业务项目根目录。先只读调查，不修改文件。
+
+1. 检查 go.mod、go.work（如存在）、cmd/、apps/、webui/、config/、SQL 和测试目录；只报告实际存在的路径。
+2. 通过 go list -m -json github.com/iotames/easyadmin 确认项目使用的 EasyAdmin 版本、replace/workspace 状态和 Go 工具链解析出的依赖位置。不要猜测 module cache 路径。
+3. 阅读当前业务组合根，说明 easyadmin.New、App.Use、WithWebAssets、Run 的实际装配方式；阅读业务模块如何实现 kernel/module.Module。
+4. 从解析出的依赖位置和 go doc 中核对当前版本的公开包与符号。区分“包可导入”“模块可登记”和“框架托管运行时实例可注入”。
+5. 当前公开门面没有提供某项框架托管服务的实例接线时，明确报告缺口；不要自行 db.Open 创建第二个连接池，不要另建平行认证、日志、任务或存储服务。
+6. 最后用简洁清单汇报：项目结构、模块注册入口、已确认可用的 EasyAdmin 公共能力、尚无接线的能力、实际测试命令。不要修改文件。
+~~~
+
 ## 4. 典型开发场景
 
 ### 场景 A：从零创建业务项目
@@ -76,7 +117,7 @@ easyadmin module add orders --title="订单"
 
 1. 执行当前可用的 easyadmin new <module-path> <name>。
 2. 进入项目根目录，启动 Codex CLI（交互 TUI）或使用相同工作目录的非交互执行模式。
-3. Agent 首先读取 AGENTS.md、README.md 和 docs/engineering/PROJECT_CONTRACT.md；P07 完成后这些文件由模板生成。
+3. 在 P07 M1 完成前，先按本指南 2.2 节的只读任务检查实际生成文件；M1 完成后再以业务项目根部 `AGENTS.md` 为规则入口，按需读取项目契约和 Skill。
 4. Agent 输出项目事实摘要：目录结构、模块入口、公开接口、数据源、测试命令和待补充的项目契约。
 5. 与开发者确认业务边界、核心实体和非目标，再建立首期设计与实施计划。
 6. 首次提交前运行构建、测试、静态检查，并检查生成文件没有业务假设或敏感信息。
@@ -88,7 +129,8 @@ easyadmin module add orders --title="订单"
 示例任务：新增订单管理，包括订单表、查询/创建 API、权限和 WebUI 页面。
 
 1. 读取项目规则和当前模块/数据/API 契约。
-2. 查询能力目录，确认是否已有分页、事务、认证授权、审计、文件、任务和前端表格等标准能力。
+2. M2 能力目录交付后，查询分页、事务、认证授权、审计、文件、任务和前端表格等标准能力；此前通过当前 Go module 的公开 API 和正式文档人工核对。
+3. 对每项所需基础设施同时验证公开包、实例创建者、生命周期所有者和业务模块的接线方式。仅仅存在 `infra/*` 包不代表 `easyadmin.New()` 已把框架创建的实例传给业务模块；接线未交付时报告缺口，不自行创建重复资源。
 3. 明确模块边界、数据模型、字段语义、唯一约束、索引、状态变化及权限要求；未知业务规则先列问题，不由 Agent 编造。
 4. 若涉及多层或数据结构，先提交设计和实施计划，待设计确认及开工授权。
 5. 按业务项目模块约定建立 apps/orders，在组合根显式 Use，通过 Manifest 声明页面和权限。
