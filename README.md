@@ -168,7 +168,7 @@ lib/easyconf、lib/easydb、lib/easyserver 是独立地基库；不反向依赖 
 | P5 | CLI 与模块生态 | 项目模板、模块生成、Provider/Adapter、示例 | v0.5 |
 | P6 | 稳定与正式发行 | 安全、性能、兼容、升级、发布与真实项目验证 | v1.0 |
 
-每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P05 已完成并归档到 `docs/done/`，计划目录当前 P06 共 1 对 2 份，另有 P07 Agent-plus 设计/实施计划一对（待确认、未开工）；场景使用指南草案见 [docs/AGENT_ENGINEERING_GUIDE.md](docs/AGENT_ENGINEERING_GUIDE.md)，计划索引见 [docs/plan/PLAN.md](docs/plan/PLAN.md)。
+每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P06 已完成并归档到 `docs/done/`；计划目录当前只有 P07 Agent-plus 设计/实施计划一对（待确认、未开工）。场景使用指南草案见 [docs/AGENT_ENGINEERING_GUIDE.md](docs/AGENT_ENGINEERING_GUIDE.md)，计划索引见 [docs/plan/PLAN.md](docs/plan/PLAN.md)。
 
 ## 7. 文档索引
 
