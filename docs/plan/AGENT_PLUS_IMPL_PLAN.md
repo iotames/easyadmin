@@ -29,8 +29,8 @@
 **目标**：先证明当前工程主链与生成链可靠，避免把既有缺陷包装成 Agent 新功能。
 
 **已确认缺陷及三轮结论**
-- EA-BUG-01：\`infra/scheduler/scheduler.go\` 的首次扫描失败没有复位启动状态；\`easyadmin.go\` 的 HTTP Serve 异常退出路径没有停止调度循环。已分别通过状态流、退出分支和职责归属三轮核验。
-- EA-BUG-02：\`cmd/easyadmin/moduleadd.go\` 在模块文件成功落盘前先修改 \`webui/pages.js\`；\`templates/render.go\` 分步创建/截断目标文件且没有事务回滚。已分别通过调用顺序、失败路径和职责归属三轮核验。
+- EA-BUG-01：`infra/scheduler/scheduler.go` 的首次扫描失败没有复位启动状态；`easyadmin.go` 的 HTTP Serve 异常退出路径没有停止调度循环。已分别通过状态流、退出分支和职责归属三轮核验。
+- EA-BUG-02：`cmd/easyadmin/moduleadd.go` 在模块文件成功落盘前先修改 `webui/pages.js`；`templates/render.go` 分步创建/截断目标文件且没有事务回滚。已分别通过调用顺序、失败路径和职责归属三轮核验。
 
 **范围**
 - 先为上述两个确认缺陷增加回归测试，再做职责最窄的修复；
@@ -38,8 +38,8 @@
 - 记录不属于本期或证据不足的观察项，不扩大修复范围。
 
 **改动文件**
-- \`cmd/easyadmin/moduleadd.go\`、\`templates/\`：模块生成的全量目标预检、暂存、提交和失败回滚；
-- \`easyadmin.go\`、\`infra/scheduler/\`：调度器启动状态复位、组合根所有退出路径清理；
+- `cmd/easyadmin/moduleadd.go`、`templates/`：模块生成的全量目标预检、暂存、提交和失败回滚；
+- `easyadmin.go`、`infra/scheduler/`：调度器启动状态复位、组合根所有退出路径清理；
 - 具体文件清单以 STEP1 接手核实后的真实调用链为准。
 
 **验证**
