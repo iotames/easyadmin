@@ -101,7 +101,7 @@ func cmdNew(args []string) int {
 		fmt.Fprintln(os.Stderr, "easyadmin new: 原子替换失败:", err)
 		return 3
 	}
-	fmt.Printf("项目已生成: %s\n下一步:\n  cd %s\n  go mod tidy\n  easyadmin dev\n", target, name)
+	fmt.Printf("项目已生成: %s\n下一步:\n  cd %s\n  go mod tidy\n  easyadmin dev\n  浏览器打开控制台输出的地址，首次进入会引导创建管理员账号\n", target, name)
 	return 0
 }
 

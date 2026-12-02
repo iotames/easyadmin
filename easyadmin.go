@@ -241,7 +241,7 @@ func run(args []string, parent context.Context, app *App) error {
 	}
 	serveErr := make(chan error, 1)
 	go func() {
-		logger.Info("EasyAdmin 已启动", "addr", listener.Addr().String())
+		logger.Info("EasyAdmin 已启动，浏览器访问该地址进入管理后台；首次使用将引导创建管理员账号", "addr", "http://"+listener.Addr().String())
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serveErr <- err
 		}
