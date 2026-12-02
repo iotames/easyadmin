@@ -6,14 +6,15 @@ import (
 	"log"
 
 	"github.com/iotames/easyadmin"
+	projectweb "{{.ModulePath}}/webui"
 
 	_ "modernc.org/sqlite"
 )
 
 func main() {
-	app := easyadmin.New()
-	// 业务模块与业务页面在此显式登记，示例：
-	//   app.Use(orders.New()).WithWebAssets(projectweb.Assets())
+	app := easyadmin.New().WithWebAssets(projectweb.Assets())
+	// 业务模块在此显式登记，示例：
+	//   app.Use(orders.New())
 	if err := app.Run(context.Background()); err != nil {
 		log.Fatal(err)
 	}

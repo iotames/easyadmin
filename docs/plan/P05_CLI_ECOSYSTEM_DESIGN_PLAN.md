@@ -143,6 +143,7 @@ P05 不新增系统业务表。CLI 配置、模板和生成结果以文件为载
 - Provider 缺失/重复/不兼容明确失败：examples/biz `TestNewRejectsDuplicateFileStore`、`TestPingStoreContract`（缺失 503）。
 - 终验：`go test ./...`、`go vet ./...` 全绿；生产构建 `go build -o bin/easyadmin ./cmd/easyadmin` 通过；examples/biz 启动 + `/healthz`、`/assets/app/pages.js`、`/api/orders/ping` 实测 200 并优雅停机。
 - 临时决策 D1 已按决策表同步；无未呈报决策。
+- 黑盒功能验收（2026-12-02）：CLI 退出码契约（version=0/无参=2/未知=2/doctor=0）、干净目录 new→module add→lint→build 全链路实测通过；验收发现"模板 main.go 未预置业务资源挂载"缺陷并当场修复，新增 golden 断言锁定（`WithWebAssets(projectweb.Assets())`），复测 `/assets/app/pages.js` 与业务页面 JS 均 200。架构守卫同日补强（根包依赖、外部测试包、跨业务模块内部包三条规则），全仓通过。
 
 ### 已知边界
 

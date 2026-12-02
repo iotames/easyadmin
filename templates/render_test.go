@@ -46,6 +46,10 @@ func TestRenderGolden(t *testing.T) {
 	if strings.Contains(string(goMod), "{{") {
 		t.Fatal("go.mod 存在未替换变量")
 	}
+	main, _ := os.ReadFile(filepath.Join(dir, "cmd", "shop", "main.go"))
+	if !strings.Contains(string(main), "WithWebAssets(projectweb.Assets())") {
+		t.Fatal("生成项目 main.go 必须预置业务资源挂载（否则 module add 后页面 404）")
+	}
 }
 
 // TestGeneratedProjectBuilds 把 replace 指向仓库根后构建，验证生成项目只依赖公开门面。
