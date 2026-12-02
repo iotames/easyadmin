@@ -29,17 +29,17 @@
 **目标**：先证明当前工程主链与生成链可靠，避免把既有缺陷包装成 Agent 新功能。
 
 **已确认缺陷及三轮结论**
-- EA-BUG-01：`infra/scheduler/scheduler.go` 的首次扫描失败没有复位启动状态；`easyadmin.go` 的 HTTP Serve 异常退出路径没有停止调度循环。已分别通过状态流、退出分支和职责归属三轮核验。
+- EA-BUG-01：`infra/scheduler/scheduler.go` 的首次扫描失败没有复位启动状态；`easyadmin.go` 在 `sched.Start` 失败时未关闭已打开 listener、未停止已启动 runtime；HTTP Serve 异常退出路径没有停止调度循环。已分别通过状态流、退出分支和职责归属三轮核验。
 - EA-BUG-02：`cmd/easyadmin/moduleadd.go` 在模块文件成功落盘前先修改 `webui/pages.js`；`templates/render.go` 分步创建/截断目标文件且没有事务回滚。已分别通过调用顺序、失败路径和职责归属三轮核验。
 
 **范围**
 - 先为上述两个确认缺陷增加回归测试，再做职责最窄的修复；
-- 校验成功路径、首次扫描失败、HTTP 服务异常退出、目标冲突、渲染失败和提交失败；
+- 校验成功路径、首次扫描失败后重试、调度器启动失败时 listener/runtime 回滚、HTTP 服务异常退出时调度循环停止、目标冲突、渲染失败和提交失败；
 - 记录不属于本期或证据不足的观察项，不扩大修复范围。
 
 **改动文件**
 - `cmd/easyadmin/moduleadd.go`、`templates/`：模块生成的全量目标预检、暂存、提交和失败回滚；
-- `easyadmin.go`、`infra/scheduler/`：调度器启动状态复位、组合根所有退出路径清理；
+- `easyadmin.go`、`infra/scheduler/`：调度器启动状态复位；调度器启动失败时关闭 listener 并逆序停止已启动 runtime；服务异常退出与正常停机都统一停止调度器后再关闭数据库；
 - 具体文件清单以 STEP1 接手核实后的真实调用链为准。
 
 **验证**
@@ -48,7 +48,7 @@
 - `go test -race ./...`
 - `go vet ./...`
 - 项目与模块脚手架成功、目标冲突、渲染失败、提交失败场景；
-- 服务正常停机、监听异常退出、调度器启动失败场景。
+- 服务正常停机、HTTP Serve 异常退出、listener/runtime/scheduler 任一启动失败及其资源回滚场景。
 
 **完成标准**
 - 缺陷审核记录完整；
@@ -86,7 +86,9 @@
 
 **范围**
 - 定义带 Schema 版本的项目快照结构；
-- 从模块 Manifest、配置元数据、Catalog、Router、Go module 元数据和正式文档索引读取事实；
+- 离线模式只读取 Go module、Go toolchain、目录/文档/页面入口和 Git 状态等静态事实，不启动业务应用、不连接数据库；
+- 运行时模式通过业务组合根显式提供的只读快照入口读取该 `App` 已登记的 Manifest；配置元数据、Catalog、Router 只有在真实装配上下文可用时才采集，并标明来源、采集时点和权限；
+- 不尝试用目录扫描、反射或静态猜测还原 `App.Use(...)` 的动态模块实例，不可用字段明确返回状态而非伪造空列表；
 - 定义小而稳定的公开能力目录，覆盖基础设施、Kernel、WebUI、SQL 和工程工具；
 - 新增 CLI 只读入口，建议 `easyadmin agent inspect --format json` 与能力搜索入口；
 - 对纯文本契约返回权威文档位置，不强制解析复杂 Markdown；
