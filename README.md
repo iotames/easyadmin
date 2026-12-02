@@ -2,7 +2,7 @@
 
 > 基于自研 easy 系列的 Go 中后台框架。强调显式装配、统一基础设施入口、SQL-first、原生 ESM 和可独立升级。
 
-**状态：** P00–P06 已完成并归档；P07 Agent-plus 设计已定稿并开工（M0-M3 已实施，M4-M8 按 STEP 推进）。
+**状态：** P00–P06 已完成并归档；P07 Agent-plus 设计已定稿并开工（M0-M4 已实施，M5-M8 按 STEP 推进）。
 
 ## 快速开始
 
@@ -28,7 +28,7 @@ go run ./cmd/myapp
 
 目标是在**业务项目根目录**让 Agent 先识别项目自身的业务模块，再发现和复用 EasyAdmin 的公共基础设施与内置能力，按正式契约完成开发和验证。
 
-P07 Agent-plus 设计已定稿并开工；M0-M3 已交付缺陷修复、`App.UseFactory` 接线、Agent 工程入口包、`easyadmin agent` 只读入口与结构化检查核心（lint/doctor 支持 JSON 报告）；后续按 STEP 推进。实施方案见 [P07 设计计划](docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md) 与 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
+P07 Agent-plus 设计已定稿并开工；M0-M4 已交付缺陷修复、`App.UseFactory` 接线、Agent 工程入口包、`easyadmin agent` 只读入口、结构化检查核心与任务计划模板；后续按 STEP 推进。实施方案见 [P07 设计计划](docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md) 与 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
 
 ## 核心能力
 
