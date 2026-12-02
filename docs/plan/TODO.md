@@ -14,7 +14,7 @@
 | STEP6 | 安全写操作与命令策略（M5） | 已完成 | 正反例测试 + CLI 收敛；详见 STEP6 回填区 |
 | STEP7 | MCP 协议适配（M6） | 已完成 | 协议测试 + stdio 实测；详见 STEP7 回填区 |
 | STEP8 | 维护演进与兼容性分析（M7） | 已完成 | 版本比较四类结论测试 + CLI 实测；详见 STEP8 回填区 |
-| STEP9 | 端到端验收（M8） | 未开始 | 待回填 |
+| STEP9 | 端到端验收（M8） | 已完成 | `TestEndToEndBusinessProject` 全绿；详见 STEP9 回填区 |
 
 ## 红线摘录
 
@@ -37,3 +37,4 @@
 | 2026-12-02 | STEP6（M5）完成：路径边界、SafeRun 命令策略、渲染拒绝覆盖与回滚 |
 | 2026-12-02 | STEP7（M6）完成：`internal/agentmcp` 无状态 stdio 适配器 + `easyadmin mcp serve` |
 | 2026-12-02 | STEP8（M7）完成：`easyadmin agent upgrade-plan` 只读升级影响报告 |
+| 2026-12-02 | STEP9（M8）完成：端到端业务项目开发闭环验收，P07 全部 STEP 验收通过 |

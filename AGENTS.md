@@ -16,7 +16,7 @@
 
 EasyAdmin 是基于自研 easy 系列的 Go 中后台框架，强调显式装配、SQL-first、原生 ESM、单二进制交付和统一入口。
 
-当前状态：**P00–P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus 设计已确认并开工，M0-M7 已实施（缺陷修复、`App.UseFactory` 接线、Agent 工程入口包、`easyadmin agent` 只读入口、检查核心、计划模板、安全写操作边界、MCP 适配器与升级影响分析），执行状态见 `docs/plan/TODO.md`**。P07 将 MCP 作为工程核心的协议适配器，不另设 P08。已建立 `cmd/easyadmin` 组合根、`kernel` App 生命周期、WebUI 双模式资源交付（含 `AppAssets` 业务资源接缝）、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system`；六个核心页面（Dashboard、个人资料、用户、角色、审计、配置只读）已交付。P06 交付公开兼容契约、API 兼容守卫测试、升级演练与发布链路。进入下一期或初始化业务数据表仍须用户明确确认；验证原型不得冒充正式实现。
+当前状态：**P00–P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus M0-M8 已全部实施并验收（接线契约、Agent 工程入口包、agent 只读入口、检查核心、计划模板、安全边界、MCP 适配、升级分析、端到端闭环），待用户确认归档；执行状态见 `docs/plan/TODO.md`**。P07 将 MCP 作为工程核心的协议适配器，不另设 P08。已建立 `cmd/easyadmin` 组合根、`kernel` App 生命周期、WebUI 双模式资源交付（含 `AppAssets` 业务资源接缝）、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system`；六个核心页面（Dashboard、个人资料、用户、角色、审计、配置只读）已交付。P06 交付公开兼容契约、API 兼容守卫测试、升级演练与发布链路。进入下一期或初始化业务数据表仍须用户明确确认；验证原型不得冒充正式实现。
 
 已确认约束：**API 统一使用 `/api/`，不设 `/v1`、`/v2` 路径版本；接口向下兼容，只增不改。**
 
