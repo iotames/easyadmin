@@ -12,6 +12,7 @@ import (
 
 	"github.com/iotames/easyadmin/infra/apperror"
 	"github.com/iotames/easyadmin/infra/credential"
+	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
 )
 
@@ -41,14 +42,14 @@ func scanServer(row interface{ Scan(...any) error }) (*credential.Server, error)
 	s.HasPassword = s.PasswordEnc != ""
 	s.LastTestOK = testOK == 1
 	if lastTest.Valid && lastTest.String != "" {
-		if t, err := parseTime(lastTest.String); err == nil {
+		if t, err := db.ParseTime(lastTest.String); err == nil {
 			s.LastTestAt = &t
 		}
 	}
-	if t, err := parseTime(created); err == nil {
+	if t, err := db.ParseTime(created); err == nil {
 		s.CreatedAt = t
 	}
-	if t, err := parseTime(updated); err == nil {
+	if t, err := db.ParseTime(updated); err == nil {
 		s.UpdatedAt = t
 	}
 	return &s, nil
@@ -91,8 +92,8 @@ func (s *ServerService) Create(ctx context.Context, in credential.Input) (*crede
 		}
 		sv.HasPassword = true
 	}
-	now := nowText()
-	if t, err := parseTime(now); err == nil {
+	now := db.NowText()
+	if t, err := db.ParseTime(now); err == nil {
 		sv.CreatedAt, sv.UpdatedAt = t, t
 	}
 	res, err := s.store.q().Exec(
@@ -145,7 +146,7 @@ func (s *ServerService) Update(ctx context.Context, id int64, in credential.Inpu
 	_, err = s.store.q().Exec(
 		`UPDATE sys_server SET connect_type = ?, host = ?, port = ?, username = ?, auth_type = ?,
 		   key_path = ?, password_enc = ?, config_alias = ?, remark = ?, updated_at = ? WHERE id = ?`,
-		in.ConnectType, in.Host, in.Port, in.Username, in.AuthType, in.KeyPath, passwordEnc, in.ConfigAlias, in.Remark, nowText(), id)
+		in.ConnectType, in.Host, in.Port, in.Username, in.AuthType, in.KeyPath, passwordEnc, in.ConfigAlias, in.Remark, db.NowText(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +215,7 @@ func (s *ServerService) TestConnection(ctx context.Context, id int64) (*credenti
 		testOK = 1
 	}
 	_, _ = s.store.q().Exec(`UPDATE sys_server SET last_test_at = ?, last_test_ok = ?, last_test_error = ? WHERE id = ?`,
-		nowText(), testOK, msg, id)
+		db.NowText(), testOK, msg, id)
 	return &result, nil
 }
 
@@ -226,10 +227,10 @@ func serverBrief(sv *credential.Server) map[string]any {
 		"port": sv.Port, "username": sv.Username, "auth_type": sv.AuthType,
 		"key_path": sv.KeyPath, "config_alias": sv.ConfigAlias, "remark": sv.Remark,
 		"has_password": sv.HasPassword, "last_test_ok": sv.LastTestOK,
-		"created_at": fmtTime(sv.CreatedAt), "updated_at": fmtTime(sv.UpdatedAt),
+		"created_at": db.FormatTime(sv.CreatedAt), "updated_at": db.FormatTime(sv.UpdatedAt),
 	}
 	if sv.LastTestAt != nil {
-		out["last_test_at"] = fmtTime(*sv.LastTestAt)
+		out["last_test_at"] = db.FormatTime(*sv.LastTestAt)
 	}
 	if sv.LastTestError != "" {
 		out["last_test_error"] = sv.LastTestError

@@ -7,9 +7,34 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/iotames/easydb"
 )
+
+// DBTX 抽象 easydb 与事务（*sql.Tx）的共同方法，供仓储层事务内外复用同一套 SQL 调用。
+type DBTX interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+// FormatTime 统一数据库时间列格式（UTC RFC3339）。
+func FormatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// NowText 返回当前时间的 UTC RFC3339 文本。
+func NowText() string { return time.Now().UTC().Format(time.RFC3339) }
+
+// ParseTime 严格解析数据库时间列文本。
+func ParseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s) }
+
+// ParseTimePtr 宽松解析数据库时间列文本，失败返回 nil（适用于可空列）。
+func ParseTimePtr(s string) *time.Time {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return &t
+	}
+	return nil
+}
 
 // SQLSource 按脚本文件名返回 SQL 文本，方言目录和嵌入/外挂策略由实现方决定。
 type SQLSource interface {

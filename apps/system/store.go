@@ -13,13 +13,6 @@ import (
 // ErrNotFound 表示记录不存在。
 var ErrNotFound = errors.New("system: 记录不存在")
 
-// DBTX 抽象 easydb 与 *sql.Tx 的共同方法，便于事务内外复用同一套仓储。
-type DBTX interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-}
-
 // Store 是系统表的 SQL 仓储。
 type Store struct {
 	db *db.DB
@@ -28,11 +21,7 @@ type Store struct {
 // NewStore 创建仓储。
 func NewStore(d *db.DB) *Store { return &Store{db: d} }
 
-func (s *Store) q() DBTX { return s.db.EasyDB() }
-
-func nowText() string                       { return time.Now().UTC().Format(time.RFC3339) }
-func fmtTime(t time.Time) string            { return t.UTC().Format(time.RFC3339) }
-func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s) }
+func (s *Store) q() db.DBTX { return s.db.EasyDB() }
 
 // CountUsers 返回用户总数。
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
@@ -52,14 +41,14 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 		return nil, err
 	}
 	if lastLogin.Valid && lastLogin.String != "" {
-		if t, err := parseTime(lastLogin.String); err == nil {
+		if t, err := db.ParseTime(lastLogin.String); err == nil {
 			u.LastLoginAt = &t
 		}
 	}
-	if t, err := parseTime(created); err == nil {
+	if t, err := db.ParseTime(created); err == nil {
 		u.CreatedAt = t
 	}
-	if t, err := parseTime(updated); err == nil {
+	if t, err := db.ParseTime(updated); err == nil {
 		u.UpdatedAt = t
 	}
 	return &u, nil
@@ -112,8 +101,8 @@ func (s *Store) ListUsers(ctx context.Context, keyword, status string) ([]*User,
 }
 
 // CreateUser 在 q（可从事务传入）上创建用户，返回新 ID。
-func (s *Store) CreateUser(ctx context.Context, q DBTX, u *User) (int64, error) {
-	now := nowText()
+func (s *Store) CreateUser(ctx context.Context, q db.DBTX, u *User) (int64, error) {
+	now := db.NowText()
 	res, err := q.Exec(`INSERT INTO sys_user (username, display_name, password_hash, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		u.Username, u.DisplayName, u.PasswordHash, u.Status, now, now)
 	if err != nil {
@@ -124,19 +113,19 @@ func (s *Store) CreateUser(ctx context.Context, q DBTX, u *User) (int64, error) 
 
 // UpdateUserStatus 更新用户状态。
 func (s *Store) UpdateUserStatus(ctx context.Context, id int64, status string) error {
-	_, err := s.q().Exec(`UPDATE sys_user SET status = ?, updated_at = ? WHERE id = ?`, status, nowText(), id)
+	_, err := s.q().Exec(`UPDATE sys_user SET status = ?, updated_at = ? WHERE id = ?`, status, db.NowText(), id)
 	return err
 }
 
 // UpdateUserPassword 更新密码哈希。
 func (s *Store) UpdateUserPassword(ctx context.Context, id int64, hash string) error {
-	_, err := s.q().Exec(`UPDATE sys_user SET password_hash = ?, updated_at = ? WHERE id = ?`, hash, nowText(), id)
+	_, err := s.q().Exec(`UPDATE sys_user SET password_hash = ?, updated_at = ? WHERE id = ?`, hash, db.NowText(), id)
 	return err
 }
 
 // UpdateLastLogin 记录最近登录时间。
 func (s *Store) UpdateLastLogin(ctx context.Context, id int64) error {
-	_, err := s.q().Exec(`UPDATE sys_user SET last_login_at = ? WHERE id = ?`, nowText(), id)
+	_, err := s.q().Exec(`UPDATE sys_user SET last_login_at = ? WHERE id = ?`, db.NowText(), id)
 	return err
 }
 
@@ -157,8 +146,8 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (*Role, error) {
 }
 
 // EnsureRole 幂等创建角色。
-func (s *Store) EnsureRole(ctx context.Context, q DBTX, code, name, desc string, isSystem bool) (int64, error) {
-	now := nowText()
+func (s *Store) EnsureRole(ctx context.Context, q db.DBTX, code, name, desc string, isSystem bool) (int64, error) {
+	now := db.NowText()
 	sysVal := 0
 	if isSystem {
 		sysVal = 1
@@ -174,8 +163,8 @@ VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING`, code, name, desc, sysVa
 }
 
 // CreateRole 新建角色（唯一冲突由调用方映射为 409）。
-func (s *Store) CreateRole(ctx context.Context, q DBTX, code, name, desc string) (int64, error) {
-	now := nowText()
+func (s *Store) CreateRole(ctx context.Context, q db.DBTX, code, name, desc string) (int64, error) {
+	now := db.NowText()
 	res, err := q.Exec(`INSERT INTO sys_role (code, name, description, is_system, created_at, updated_at)
 VALUES (?, ?, ?, 0, ?, ?)`, code, name, desc, now, now)
 	if err != nil {
@@ -205,7 +194,7 @@ func (s *Store) ListRoles(ctx context.Context) ([]Role, error) {
 }
 
 // SetUserRole 幂等关联用户与角色。
-func (s *Store) SetUserRole(ctx context.Context, q DBTX, userID, roleID int64) error {
+func (s *Store) SetUserRole(ctx context.Context, q db.DBTX, userID, roleID int64) error {
 	_, err := q.Exec(`INSERT INTO sys_user_role (user_id, role_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, userID, roleID)
 	return err
 }
@@ -282,7 +271,7 @@ WHERE rp.role_id = ? ORDER BY p.code`, roleID)
 }
 
 // ReplaceRolePermissions 整体替换角色权限（须在事务内调用）。
-func (s *Store) ReplaceRolePermissions(ctx context.Context, q DBTX, roleID int64, codes []string) error {
+func (s *Store) ReplaceRolePermissions(ctx context.Context, q db.DBTX, roleID int64, codes []string) error {
 	if _, err := q.Exec(`DELETE FROM sys_role_permission WHERE role_id = ?`, roleID); err != nil {
 		return err
 	}
@@ -299,7 +288,7 @@ SELECT ?, id FROM sys_permission WHERE code = ?`, roleID, code); err != nil {
 func (s *Store) UpsertPermission(ctx context.Context, code, name, module string) error {
 	_, err := s.q().Exec(`INSERT INTO sys_permission (code, name, module, status, description, created_at)
 VALUES (?, ?, ?, 'active', '', ?) ON CONFLICT(code) DO UPDATE SET name = excluded.name, module = excluded.module, status = 'active'`,
-		code, name, module, nowText())
+		code, name, module, db.NowText())
 	return err
 }
 
@@ -338,9 +327,9 @@ func (s *Store) ListPermissions(ctx context.Context) ([]Permission, error) {
 
 // CreateSession 写入会话（ID 为 token 哈希）。
 func (s *Store) CreateSession(ctx context.Context, sess Session, ip, ua string) error {
-	now := nowText()
+	now := db.NowText()
 	_, err := s.q().Exec(`INSERT INTO sys_session (id, user_id, ip, user_agent, expires_at, created_at, last_seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)`, sess.ID, sess.UserID, ip, ua, fmtTime(sess.ExpiresAt), now, now)
+VALUES (?, ?, ?, ?, ?, ?, ?)`, sess.ID, sess.UserID, ip, ua, db.FormatTime(sess.ExpiresAt), now, now)
 	return err
 }
 
@@ -355,7 +344,7 @@ func (s *Store) GetSession(ctx context.Context, id string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := parseTime(exp)
+	t, err := db.ParseTime(exp)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +424,7 @@ FROM sys_audit_log ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 			v := actor.Int64
 			a.ActorID = &v
 		}
-		if t, err := parseTime(created); err == nil {
+		if t, err := db.ParseTime(created); err == nil {
 			a.CreatedAt = t
 		}
 		out = append(out, a)
@@ -451,13 +440,13 @@ func moduleOf(code string) string {
 }
 
 // UpdateUserDisplayName 更新展示名。
-func (s *Store) UpdateUserDisplayName(ctx context.Context, q DBTX, id int64, name string) error {
-	_, err := q.Exec(`UPDATE sys_user SET display_name = ?, updated_at = ? WHERE id = ?`, name, nowText(), id)
+func (s *Store) UpdateUserDisplayName(ctx context.Context, q db.DBTX, id int64, name string) error {
+	_, err := q.Exec(`UPDATE sys_user SET display_name = ?, updated_at = ? WHERE id = ?`, name, db.NowText(), id)
 	return err
 }
 
 // ReplaceUserRoles 在事务内整体替换用户角色。
-func (s *Store) ReplaceUserRoles(ctx context.Context, q DBTX, userID int64, roleIDs []int64) error {
+func (s *Store) ReplaceUserRoles(ctx context.Context, q db.DBTX, userID int64, roleIDs []int64) error {
 	if _, err := q.Exec(`DELETE FROM sys_user_role WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
@@ -487,7 +476,7 @@ func (s *Store) GetRoleByID(ctx context.Context, id int64) (*Role, error) {
 
 // UpdateRole 更新角色名称与描述。
 func (s *Store) UpdateRole(ctx context.Context, id int64, name, desc string) error {
-	_, err := s.q().Exec(`UPDATE sys_role SET name = ?, description = ?, updated_at = ? WHERE id = ?`, name, desc, nowText(), id)
+	_, err := s.q().Exec(`UPDATE sys_role SET name = ?, description = ?, updated_at = ? WHERE id = ?`, name, desc, db.NowText(), id)
 	return err
 }
 

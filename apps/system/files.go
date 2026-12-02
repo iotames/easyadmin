@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/iotames/easyadmin/infra/apperror"
+	"github.com/iotames/easyadmin/infra/db"
 	"github.com/iotames/easyadmin/infra/httpapi"
 	"github.com/iotames/easyadmin/infra/storage"
 )
@@ -59,11 +60,11 @@ func scanFile(row interface{ Scan(...any) error }) (*FileRecord, error) {
 		v := createdBy.Int64
 		f.CreatedBy = &v
 	}
-	if t, err := parseTime(created.String); err == nil {
+	if t, err := db.ParseTime(created.String); err == nil {
 		f.CreatedAt = t
 	}
 	if deleted.Valid && deleted.String != "" {
-		if t, err := parseTime(deleted.String); err == nil {
+		if t, err := db.ParseTime(deleted.String); err == nil {
 			f.DeletedAt = &t
 		}
 	}
@@ -74,7 +75,7 @@ func (s *Store) InsertFile(ctx context.Context, f *FileRecord) error {
 	res, err := s.q().Exec(
 		`INSERT INTO sys_file (object_key, original_name, mime_type, size, sha256, driver, created_by, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		f.ObjectKey, f.OriginalName, f.MimeType, f.Size, f.SHA256, f.Driver, f.CreatedBy, nowText())
+		f.ObjectKey, f.OriginalName, f.MimeType, f.Size, f.SHA256, f.Driver, f.CreatedBy, db.NowText())
 	if err != nil {
 		return err
 	}
@@ -96,11 +97,11 @@ func (s *Store) ListFiles(ctx context.Context, fl FileFilter) ([]*FileRecord, in
 	}
 	if fl.CreatedMin != nil {
 		where = append(where, "created_at >= ?")
-		args = append(args, fmtTime(*fl.CreatedMin))
+		args = append(args, db.FormatTime(*fl.CreatedMin))
 	}
 	if fl.CreatedMax != nil {
 		where = append(where, "created_at <= ?")
-		args = append(args, fmtTime(*fl.CreatedMax))
+		args = append(args, db.FormatTime(*fl.CreatedMax))
 	}
 	cond := strings.Join(where, " AND ")
 	var total int
@@ -138,7 +139,7 @@ func (s *Store) ListFiles(ctx context.Context, fl FileFilter) ([]*FileRecord, in
 // SoftDeleteFile 软删（幂等：已删返回 0 行不报错）。
 func (s *Store) SoftDeleteFile(ctx context.Context, id int64) error {
 	_, err := s.q().Exec(
-		`UPDATE sys_file SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, nowText(), id)
+		`UPDATE sys_file SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, db.NowText(), id)
 	return err
 }
 
@@ -157,13 +158,13 @@ func fileBrief(f *FileRecord) map[string]any {
 	out := map[string]any{
 		"id": f.ID, "object_key": f.ObjectKey, "original_name": f.OriginalName,
 		"mime_type": f.MimeType, "size": f.Size, "sha256": f.SHA256,
-		"created_at": fmtTime(f.CreatedAt),
+		"created_at": db.FormatTime(f.CreatedAt),
 	}
 	if f.CreatedBy != nil {
 		out["created_by"] = *f.CreatedBy
 	}
 	if f.DeletedAt != nil {
-		out["deleted_at"] = fmtTime(*f.DeletedAt)
+		out["deleted_at"] = db.FormatTime(*f.DeletedAt)
 	}
 	return out
 }

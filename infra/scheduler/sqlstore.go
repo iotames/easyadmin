@@ -9,13 +9,6 @@ import (
 	"github.com/iotames/easyadmin/infra/db"
 )
 
-// scheduleDBTX 抽象 easydb 与事务的共同方法。
-type scheduleDBTX interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-}
-
 // SQLStore Store 的 SQL 实现：登记行持久化，启停状态由 config_key 指向的配置项实时计算
 // （不落库，配置值是唯一真源）；周期不落库，由 syncEntries 每轮携带注册 Plan/plan_key。
 type SQLStore struct {
@@ -28,15 +21,7 @@ func NewSQLStore(d *db.DB, config ConfigLookup) *SQLStore {
 	return &SQLStore{d: d, config: config}
 }
 
-func (s *SQLStore) q() scheduleDBTX { return s.d.EasyDB() }
-
-func fmtT(t time.Time) string { return t.UTC().Format(time.RFC3339) }
-func parseT(s string) *time.Time {
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return &t
-	}
-	return nil
-}
+func (s *SQLStore) q() db.DBTX { return s.d.EasyDB() }
 
 // Sync 幂等登记/更新：只写登记字段（name/title/config_key/plan_key/remark），
 // 保留既有运行状态列（last_*/pending_task_id/next_run_at）。
@@ -70,7 +55,7 @@ func (s *SQLStore) scanEntry(row interface{ Scan(...any) error }, config ConfigL
 			e.Enabled = configBool(func(string) (string, bool) { return v, true }, e.ConfigKey)
 		}
 	}
-	e.LastRunAt, e.NextRunAt = parseT(lastRun.String), parseT(nextRun.String)
+	e.LastRunAt, e.NextRunAt = db.ParseTimePtr(lastRun.String), db.ParseTimePtr(nextRun.String)
 	return e, nil
 }
 
@@ -97,7 +82,7 @@ func (s *SQLStore) MarkRunning(_ context.Context, name, taskID string, at time.T
 	_, err := s.q().Exec(
 		`UPDATE sys_schedule SET last_task_id = ?, pending_task_id = ?, last_status = 'running',
 		   next_run_at = ?, updated_at = ? WHERE name = ?`,
-		taskID, taskID, fmtT(at), time.Now().UTC().Format(time.RFC3339), name)
+		taskID, taskID, db.FormatTime(at), db.NowText(), name)
 	return err
 }
 
@@ -109,13 +94,13 @@ func (s *SQLStore) MarkFinished(_ context.Context, name, status, message string,
 	_, err := s.q().Exec(
 		`UPDATE sys_schedule SET pending_task_id = '', last_status = ?, last_message = ?,
 		   last_run_at = ?, updated_at = ? WHERE name = ?`,
-		status, message, fmtT(at), time.Now().UTC().Format(time.RFC3339), name)
+		status, message, db.FormatTime(at), db.NowText(), name)
 	return err
 }
 
 func (s *SQLStore) SetNext(_ context.Context, name string, at time.Time) error {
 	_, err := s.q().Exec(`UPDATE sys_schedule SET next_run_at = ?, updated_at = ? WHERE name = ?`,
-		fmtT(at), time.Now().UTC().Format(time.RFC3339), name)
+		db.FormatTime(at), db.NowText(), name)
 	return err
 }
 

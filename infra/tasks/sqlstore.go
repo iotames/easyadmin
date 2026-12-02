@@ -11,13 +11,6 @@ import (
 	"github.com/iotames/easyadmin/infra/db"
 )
 
-// DBTX 抽象 easydb 与事务的共同方法。
-type DBTX interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-}
-
 // SQLStore PersistStore 的 SQL 实现（infra/db 统一入口，不自行建连接池）。
 type SQLStore struct {
 	d *db.DB
@@ -25,16 +18,7 @@ type SQLStore struct {
 
 func NewSQLStore(d *db.DB) *SQLStore { return &SQLStore{d: d} }
 
-func (s *SQLStore) q() DBTX { return s.d.EasyDB() }
-
-func fmtT(t time.Time) string { return t.UTC().Format(time.RFC3339) }
-func nowT() string            { return time.Now().UTC().Format(time.RFC3339) }
-func parseT(s string) *time.Time {
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return &t
-	}
-	return nil
-}
+func (s *SQLStore) q() db.DBTX { return s.d.EasyDB() }
 
 const taskCols = `task_no, parent_no, attempt_no, retry_of_no, kind, title, status, result_text, error_code, error_text, started_at, finished_at, created_at`
 
@@ -50,8 +34,8 @@ func scanTask(row interface{ Scan(...any) error }) (TaskRecord, error) {
 		return r, err
 	}
 	r.ParentNo, r.RetryOfNo = parent.String, retry.String
-	r.StartedAt, r.FinishedAt = parseT(started.String), parseT(finished.String)
-	if t := parseT(created); t != nil {
+	r.StartedAt, r.FinishedAt = db.ParseTimePtr(started.String), db.ParseTimePtr(finished.String)
+	if t := db.ParseTimePtr(created); t != nil {
 		r.CreatedAt = *t
 	}
 	return r, nil
@@ -59,7 +43,7 @@ func scanTask(row interface{ Scan(...any) error }) (TaskRecord, error) {
 
 // InsertTask 新增 pending 记录（task_no 唯一冲突视为失败）。
 func (s *SQLStore) InsertTask(ctx context.Context, rec TaskRecord) error {
-	now := nowT()
+	now := db.NowText()
 	_, err := s.q().Exec(
 		`INSERT INTO sys_task (task_no, parent_no, attempt_no, retry_of_no, kind, title, status, created_by, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -90,7 +74,7 @@ func (s *SQLStore) DeleteTask(ctx context.Context, taskNo string) error {
 func (s *SQLStore) MarkRunning(ctx context.Context, taskNo string, at time.Time) error {
 	res, err := s.q().Exec(
 		`UPDATE sys_task SET status = 'running', started_at = ?, updated_at = ? WHERE task_no = ? AND status = 'pending'`,
-		fmtT(at), nowT(), taskNo)
+		db.FormatTime(at), db.NowText(), taskNo)
 	if err != nil {
 		return err
 	}
@@ -110,7 +94,7 @@ func (s *SQLStore) FinishTask(ctx context.Context, taskNo string, status Persist
 	res, err := s.q().Exec(
 		`UPDATE sys_task SET status = ?, result_text = ?, error_code = ?, error_text = ?, finished_at = ?, updated_at = ?
 		 WHERE task_no = ? AND status = 'running'`,
-		status, resultText, errCode, errText, fmtT(at), nowT(), taskNo)
+		status, resultText, errCode, errText, db.FormatTime(at), db.NowText(), taskNo)
 	if err != nil {
 		return err
 	}
@@ -124,7 +108,7 @@ func (s *SQLStore) FinishTask(ctx context.Context, taskNo string, status Persist
 func (s *SQLStore) MarkInterrupted(ctx context.Context, taskNo, reason string, at time.Time) error {
 	_, err := s.q().Exec(
 		`UPDATE sys_task SET status = 'interrupted', error_code = 'TASK_INTERRUPTED', error_text = ?, finished_at = ?, updated_at = ?
-		 WHERE task_no = ? AND status IN ('running', 'pending')`, reason, fmtT(at), nowT(), taskNo)
+		 WHERE task_no = ? AND status IN ('running', 'pending')`, reason, db.FormatTime(at), db.NowText(), taskNo)
 	return err
 }
 
@@ -153,10 +137,10 @@ func (s *SQLStore) ListTasks(ctx context.Context, f TaskFilter) ([]TaskRecord, i
 		add("created_by = ?", f.CreatedBy)
 	}
 	if f.CreatedMin != nil {
-		add("created_at >= ?", fmtT(*f.CreatedMin))
+		add("created_at >= ?", db.FormatTime(*f.CreatedMin))
 	}
 	if f.CreatedMax != nil {
-		add("created_at <= ?", fmtT(*f.CreatedMax))
+		add("created_at <= ?", db.FormatTime(*f.CreatedMax))
 	}
 	cond := strings.Join(where, " AND ")
 	var total int
@@ -201,7 +185,7 @@ func (s *SQLStore) AppendLog(ctx context.Context, taskNo, level, message string,
 	}
 	_, err = s.q().Exec(
 		`INSERT INTO sys_task_log (task_no, seq, level, message, created_at) VALUES (?, ?, ?, ?, ?)`,
-		taskNo, seq, level, message, fmtT(at))
+		taskNo, seq, level, message, db.FormatTime(at))
 	return err
 }
 
@@ -226,7 +210,7 @@ func (s *SQLStore) ListLogs(_ context.Context, taskNo string, limit int) ([]Task
 		if err := rows.Scan(&l.Seq, &l.Level, &l.Message, &created); err != nil {
 			return nil, err
 		}
-		if t := parseT(created); t != nil {
+		if t := db.ParseTimePtr(created); t != nil {
 			l.CreatedAt = *t
 		}
 		out = append(out, l)
