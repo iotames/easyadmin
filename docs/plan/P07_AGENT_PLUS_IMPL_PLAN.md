@@ -299,6 +299,14 @@ internal/
 
 每个接口都要定义错误分类、参数校验、输出大小、权限要求和超时语义。不得让接口以任意命令、任意路径或未校验的动态字符串承载权限。
 
+### README 精简与 Agent Hello World 验收要求
+
+- README 保持项目入口定位，不复制完整使用指南；只保留定位/状态、最短运行命令、业务项目创建入口、Agent 快速接入和少量文档链接。
+- Agent 快速接入至少给出一个 Codex CLI 示例：从 EasyAdmin 仓库根目录启动，使 Codex 自动读取根部 AGENTS.md，并提供一条只读的 Hello Agent 探测指令。
+- 必须区分当前仓库可立即接入（根部 AGENTS.md）与 P07 M1 才会生成的业务项目 Agent 工程包。
+- MCP 只在 M6 实施并验收后，才可补充真实可复制的连接配置；在此之前 README 只能注明“规划中，尚未提供服务”。
+- 完整使用场景全部链接至 docs/AGENT_ENGINEERING_GUIDE.md，不得堆进 README。
+
 ## 5. P07 统一范围与旧 MCP 草案处理
 
 1. 本文件与 P07_AGENT_PLUS_DESIGN_PLAN.md 是本专项唯一的实施计划与设计依据；不再创建 P08。
