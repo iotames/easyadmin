@@ -1,6 +1,6 @@
 # EasyAdmin Agent 工程使用指南
 
-> 状态：P07 规划草案。本文说明 Agent-plus 完成后的使用方式，并区分当前已存在能力与 P07 规划接口。本文不是“功能已交付”声明：在 P07 相应实施阶段验收前，不得使用尚未存在的 easyadmin agent ...、easyadmin mcp 或 MCP 工具。
+> 状态：P07 实施中。本文区分已交付能力与规划接口；`easyadmin agent ...` 与 `easyadmin mcp serve`（M2-M6）已交付，其余按 STEP 推进。
 >
 > 适用对象：使用 EasyAdmin 构建业务项目的开发者，以及 Codex CLI、IDE Agent 或其他具备仓库读写与终端能力的智能体。
 
@@ -82,7 +82,7 @@ MCP 工具默认只读；生成类操作必须指定目标目录并受路径边�
 | 能力与契约发现 | 人工查阅正式文档/源码 | CLI 与 MCP 共用的目录/契约查询 |
 | 工程工作流 | 仓库计划宪法已存在 | 业务项目可复用的工作流、三轮缺陷协议和续传模板 |
 | 框架基础设施运行时接线 | `infra/*` 包已有部分公开 API；`App.Use` 当前没有把框架托管的 DB/Logger/Storage/Tasks 等实例交给外部模块的接口 | M0 确定并实现向后兼容的类型化接线契约，验证实例所有权与生命周期；能力目录按真实状态区分 | 
-| MCP | 尚未交付 | 可选协议适配器，不进入业务运行时 |
+| MCP | `easyadmin mcp serve`（M6 已交付） | 可选协议适配器，不进入业务运行时；工具只读 |
 
 当前 CLI 用法以源码为准。创建项目时需要提供 Go module path 和项目目录名，例如：
 
@@ -244,7 +244,7 @@ Agent 报告完成时必须给出修改文件和目的、执行过的验证命�
 | easyadmin agent capabilities [--format json] | 输出公开能力目录（唯一登记点 + 守护测试） | M2 已交付 |
 | easyadmin agent contract get <topic> | 定位正式契约文档（api/data/config/modules/frontend/logging/workflow/upgrade/compatible） | M2 已交付 |
 | easyadmin lint [--format json] / easyadmin doctor [--format json] | 结构化质量检查（Rule ID、状态、证据、修复建议） | M3 已交付 |
-| easyadmin mcp | 启动 MCP stdio 适配器 | M6 |
+| easyadmin mcp serve | 启动 MCP stdio 适配器（无状态，逐行 JSON-RPC） | M6 已交付 |
 
 目标 MCP 工具包括 catalog_search、contract_get、project_check、scaffold_new 和 scaffold_module。它们均须调用同一工程核心；CLI 接口与工具参数最终以 P07 设计确认后的正式契约为准。
 

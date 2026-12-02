@@ -24,6 +24,7 @@ const usage = `用法: easyadmin <子命令> [参数]
   build                     构建当前项目
   doctor                    检查运行环境
   agent inspect|capabilities|contract get  项目快照、能力目录与契约定位（Agent 只读入口）
+  mcp serve                  MCP 协议适配入口（stdio）
   version                   输出版本
 `
 
@@ -52,6 +53,8 @@ func runCLI(args []string) int {
 		return doctor()
 	case "agent":
 		return cmdAgent(args[1:])
+	case "mcp":
+		return cmdMCP(args[1:])
 	case "version":
 		fmt.Println("easyadmin", easyadmin.Version)
 		return 0
