@@ -23,7 +23,7 @@ const usage = `用法: easyadmin <子命令> [参数]
   dev                       启动管理后台（开发模式请用 -tags dev 构建）
   build                     构建当前项目
   doctor                    检查运行环境
-  agent inspect|capabilities|contract get  项目快照、能力目录与契约定位（Agent 只读入口）
+  agent inspect|capabilities|contract get|upgrade-plan  项目快照、能力目录、契约定位与升级影响（Agent 只读入口）
   mcp serve                  MCP 协议适配入口（stdio）
   version                   输出版本
 `

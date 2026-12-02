@@ -44,6 +44,8 @@ func cmdAgent(args []string) int {
 			return 2
 		}
 		return agentContractGet(rest[2])
+	case "upgrade-plan":
+		return cmdAgentUpgradePlan(rest[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "easyadmin agent: 未知子命令 %q\n", rest[0])
 		return 2

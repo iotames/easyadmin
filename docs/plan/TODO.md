@@ -13,7 +13,7 @@
 | STEP5 | 工程任务工作流与证据（M4） | 已完成 | `TestPlanTemplatesRendered` 全绿；详见 STEP5 回填区 |
 | STEP6 | 安全写操作与命令策略（M5） | 已完成 | 正反例测试 + CLI 收敛；详见 STEP6 回填区 |
 | STEP7 | MCP 协议适配（M6） | 已完成 | 协议测试 + stdio 实测；详见 STEP7 回填区 |
-| STEP8 | 维护演进与兼容性分析（M7） | 未开始 | 待回填 |
+| STEP8 | 维护演进与兼容性分析（M7） | 已完成 | 版本比较四类结论测试 + CLI 实测；详见 STEP8 回填区 |
 | STEP9 | 端到端验收（M8） | 未开始 | 待回填 |
 
 ## 红线摘录
@@ -36,3 +36,4 @@
 | 2026-12-02 | STEP5（M4）完成：业务项目计划模板三件与 STEP 回填区模板入 scaffold |
 | 2026-12-02 | STEP6（M5）完成：路径边界、SafeRun 命令策略、渲染拒绝覆盖与回滚 |
 | 2026-12-02 | STEP7（M6）完成：`internal/agentmcp` 无状态 stdio 适配器 + `easyadmin mcp serve` |
+| 2026-12-02 | STEP8（M7）完成：`easyadmin agent upgrade-plan` 只读升级影响报告 |
