@@ -14,9 +14,10 @@ go run ./cmd/easyadmin
 
 浏览器访问 http://127.0.0.1:19527，首次启动按页面提示创建管理员。
 
-创建业务项目（需先安装 EasyAdmin CLI）：
+创建业务项目（在 EasyAdmin 仓库根目录安装 CLI）：
 
 ~~~bash
+go install ./cmd/easyadmin
 easyadmin new github.com/acme/myapp myapp
 cd myapp
 easyadmin module add orders
@@ -33,7 +34,7 @@ cd easyadmin
 codex
 ~~~
 
-Codex 启动时会自动读取仓库的 AGENTS.md。首次可发送这条只读任务：
+Codex CLI 安装见[官方文档](https://developers.openai.com/codex/cli)。启动时会自动读取仓库的 AGENTS.md，规则加载机制见[项目指令说明](https://developers.openai.com/codex/agent-configuration/agents-md)。首次可发送这条只读任务：
 
 ~~~text
 先阅读 AGENTS.md、README.md、docs/ARCHITECTURE.md 和 docs/plan/README.md。
