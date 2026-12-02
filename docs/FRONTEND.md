@@ -45,6 +45,7 @@ webui/
 │   │   ├── format.js           # 日期/字节/数字格式化
 │   │   ├── dom.js              # 转义、安全 DOM、焦点恢复、动作委托
 │   │   └── data.js             # SWR 数据供应商缓存
+│   │   ├── pages.js             # core 页面入口登记模块
 │   ├── components/
 │   │   ├── page-header.js
 │   │   ├── data-table.js          # 分页控件内置，不单独建 pagination
@@ -639,7 +640,7 @@ document.documentElement.dataset.testStatus = 'done'
 已落地：
 
 - `webui/index.html`、`embed.go`（生产内嵌）、`embed_dev.go`（-tags dev 读磁盘）。
-- `assets/core/` 12 个模块；`assets/components/` 14 个组件；`assets/styles/` 4 个样式文件；`_test/` 3 层浏览器用例。
+- `assets/core/` 13 个模块；`assets/components/` 14 个组件；`assets/styles/` 4 个样式文件；`_test/` 3 层浏览器用例。
 - 浏览器测试 47 个用例全绿；Go 生产与 dev 构建、`go vet ./webui` 通过。
 
 相对参考实现的改动（契约不同，不照搬形态）：

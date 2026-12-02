@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -228,13 +229,19 @@ func (m *confManager) rebuildConfig() *Config {
 	if !ok {
 		logMaxSize = defaultLogMaxSize
 	}
+	// SQLite 默认 DSN 跟随数据目录：显式指定 --data-dir 时数据库必须落进该目录，
+	// 而不是工作目录的 data/easyadmin.db（运行时文件落显式数据目录的仓库红线）。
+	dsn := *m.dbDSN
+	if *m.dbDriver == "sqlite" && dsn == defaultDBDSN {
+		dsn = filepath.ToSlash(filepath.Join(*m.dataDir, "easyadmin.db"))
+	}
 	return &Config{
 		ListenAddr: *m.listenAddr,
 		AdminAddr:  *m.adminAddr,
 		ConfigFile: *m.configFile,
 		DataDir:    *m.dataDir,
 		DBDriver:   *m.dbDriver,
-		DBDSN:      *m.dbDSN,
+		DBDSN:      dsn,
 		LogLevel:   *m.logLevel,
 		LogToFile:  *m.logToFile,
 		LogFile:    *m.logFile,

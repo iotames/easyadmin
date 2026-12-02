@@ -38,7 +38,9 @@ import (
 )
 
 // Version 是框架与 CLI 的版本标识；CLI 与模板绑定同一版本。
-const Version = "0.1.0-p03"
+// 发布时用 -ldflags "-X github.com/iotames/easyadmin.Version=v1.0.0" 注入；
+// 未注入时保留开发占位值。
+var Version = "dev-unversioned"
 
 // App 是单次装配的句柄：收集业务扩展，Run 时完成全部默认装配。
 type App struct {

@@ -63,7 +63,7 @@ func cmdNew(args []string) int {
 		AppName:          name,
 		ModulePath:       modulePath,
 		EasyAdminModule:  "github.com/iotames/easyadmin",
-		EasyAdminVersion: "v" + easyadmin.Version,
+		EasyAdminVersion: scaffoldEasyadminVersion(),
 		GoVersion:        "1.26",
 	}
 	if err := templates.Render(data, tmp); err != nil {
@@ -103,4 +103,14 @@ func cmdNew(args []string) int {
 	}
 	fmt.Printf("项目已生成: %s\n下一步:\n  cd %s\n  go mod tidy\n  easyadmin dev\n", target, name)
 	return 0
+}
+
+// scaffoldEasyadminVersion 把框架版本转成 go.mod 可用的 require 版本：
+// 发布版（v 开头）原样注入；开发占位值用 latest，避免非法版本导致生成项目无法 tidy。
+func scaffoldEasyadminVersion() string {
+	v := easyadmin.Version
+	if strings.HasPrefix(v, "v") {
+		return v
+	}
+	return "latest"
 }

@@ -21,7 +21,7 @@ import (
 	"github.com/iotames/easyadmin/kernel/module"
 )
 
-func openTestDB(t *testing.T) *db.DB {
+func openTestDB(t testing.TB) *db.DB {
 	t.Helper()
 	dsn := t.TempDir() + "/test.db?_pragma=foreign_keys(1)"
 	d, err := db.Open("sqlite", dsn, CoreSource())
@@ -155,7 +155,7 @@ func (r testReg) RegisterPermission(p module.PermissionMeta) error {
 	return r.catalog.AddPermission(httpapi.Permission{Code: p.Code, Name: p.Name})
 }
 
-func newHTTP(t *testing.T, opts ...Option) (http.Handler, *Module) {
+func newHTTP(t testing.TB, opts ...Option) (http.Handler, *Module) {
 	t.Helper()
 	d := openTestDB(t)
 	router := httpapi.NewRouter()
@@ -238,7 +238,7 @@ type readyTrue struct{}
 
 func (readyTrue) Ready() bool { return true }
 
-func do(t *testing.T, h http.Handler, method, path, body string, cookie *http.Cookie, csrf string) *httptest.ResponseRecorder {
+func do(t testing.TB, h http.Handler, method, path, body string, cookie *http.Cookie, csrf string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.RemoteAddr = "127.0.0.1:12345"

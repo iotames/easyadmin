@@ -1,8 +1,8 @@
-﻿# EasyAdmin
+# EasyAdmin
 
 > 以自研 `easyconf`、`easydb`、`easyserver` 为地基的 Go 中后台框架。把 Web 业务之外的基础设施收敛为一套透明、可组合、可独立演进的公共底座，让业务项目主要关注领域模型、业务规则和业务页面。
 
-当前状态：**P00–P04 已实施、验收并归档（P04 归档于 2026-12-01）；P05–P06 未开工**。仓库已有 `infra/conf`、`infra/db`、`infra/tasks`、`infra/scheduler`、`infra/credential` 等代码，任务中心与调度 Store 已具备 SQL 持久化实现（P04）；`cmd/easyadmin` 组合根、`kernel` App 生命周期、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system` 已建立。`webui/` 已落地前端内核、通用组件、样式令牌、浏览器测试面和核心页面（P00–P03 六个，P04 新增任务/文件/服务器三个运维页面）。P00–P04 均通过 `go build ./...`、`go vet ./...`、`go test ./...`，P02/P03 另通过关键包 race 与浏览器测试面；验收证据见 `docs/done/` 对应设计计划。
+当前状态：**P00–P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 仅有设计初稿**。仓库已有 `infra/conf`、`infra/db`、`infra/tasks`、`infra/scheduler`、`infra/credential` 等代码，任务中心与调度 Store 已具备 SQL 持久化实现（P04）；`cmd/easyadmin` 组合根、`kernel` App 生命周期、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system` 已建立。`webui/` 已落地前端内核、通用组件、样式令牌、浏览器测试面和核心页面（P00–P03 六个，P04 新增任务/文件页面，P05 新增服务器管理页面）。P05 交付 `easyadmin new/module add/lint` CLI、`templates/app` 脚手架、`easyadmin` 公共装配门面与 `examples/biz` 示例。P06 交付公开兼容契约（`docs/COMPATIBILITY.md`）、API 兼容守卫测试、升级演练与 `docs/UPGRADE.md`/`CHANGELOG.md`、基准与安全清单、release workflow（跨平台构建 + SBOM）与版本注入、双项目接入与升级演练。P00–P06 均通过 `go build ./...`、`go vet ./...`、`go test ./...`，P02/P03 另通过关键包 race 与浏览器测试面；验收证据见 `docs/done/` 对应设计计划。
 
 已确认：**API 统一使用 `/api/` 前缀，不设路径版本号，接口从首个公开版本起向下兼容，只增不改。**
 
@@ -22,7 +22,8 @@ EasyAdmin 的目标是成为 Go 生态中具有 Yii 3 / Symfony / Laravel 工程
 go run ./cmd/easyadmin
 # 生产构建
 go build -o bin/easyadmin ./cmd/easyadmin
-./bin/easyadmin
+# 不要在项目根目录运行二进制文件，避免运行时产物污染代码仓库。
+cd ./bin && ./easyadmin
 ```
 
 浏览器打开 http://127.0.0.1:19527。首次打开进入初始化页，创建第一个管理员后登录；默认使用 SQLite `data/easyadmin.db`，核心表在启动时幂等补齐。
@@ -40,9 +41,7 @@ go build -o bin/easyadmin ./cmd/easyadmin
 
 非回环监听时首次初始化必须设置 `EASYADMIN_ADMIN_PASSWORD`；不要把真实密钥写入仓库。
 
-### 2.2 作为业务项目依赖（P05 目标用法）
-
-> 以下为 P05 交付后的目标用法，当前 CLI、模板和业务页面注入尚未实现；接口以届时设计计划为准。
+### 2.2 作为业务项目依赖（P05 已交付）
 
 ```bash
 easyadmin new myshop
@@ -71,24 +70,24 @@ export default {
 };
 ```
 
-组合根使用 `easyadmin.New()`、`Use(...)`、`WithWebAssets(...)`、`Run(ctx)` 装配；P05 前请按 2.3 的当前边界手工装配。
+组合根使用 `easyadmin.New()`、`Use(...)`、`WithWebAssets(...)`、`Run(ctx)` 装配。
 
-### 2.3 当前阶段（P00-P03）接入边界
+### 2.3 当前阶段（P05 后）接入边界
 
-截至 P03 已可用：框架自身启动、初始化/登录、用户/角色/权限/审计 API、核心表结构同步、WebUI 内核与登录流程、六个核心页面（Dashboard、个人资料、用户、角色、审计、配置只读），以及 `httpapi.HandlerOptions.AppAssets` 的业务前端资源挂载与 `/assets/app/pages.js` 合并接缝。
+截至 P05 已可用：框架自身启动、初始化/登录、用户/角色/权限/审计/任务/文件/服务器 API、核心表结构同步、WebUI 内核与登录流程、九个内置页面（Dashboard、个人资料、用户、角色、审计、配置只读、任务、文件、服务器），以及 `httpapi.HandlerOptions.AppAssets` 的业务前端资源挂载与 `/assets/app/pages.js` 合并接缝。
 
 尚未交付：
 
-- `easyadmin new/module add`、`templates/app`、`examples/biz`；
-- 配置在线写入（P03 只交付只读 `GET /api/system/config`）；
-- P04 的日志、任务、调度页面。
+- 配置在线写入（只交付只读 `GET /api/system/config`）；
+- 运行日志、调度器、系统信息页面（随首批业务调度定义等交付，见 `docs/API.md` 实现状态标注）；
+- `easyadmin upgrade` 自动升级命令。
 
 因此当前若要接入业务：
 
 1. 在业务仓库 `go.mod` require `github.com/iotames/easyadmin`；
 2. 自建 `cmd/<app>/main.go`，按顺序装配 `infra/conf`、`infra/db`、`apps/system`、`kernel/app`、`infra/httpapi`；
 3. 业务模块放业务仓库 `apps/<domain>/`，不要放进 EasyAdmin 仓库；
-4. 业务前端页面可经业务 `webui.Assets` + `httpapi.HandlerOptions.AppAssets` 挂载到 `/assets/app/` 接入；脚手架与自动化升级仍待 P05，框架升级前须自行保证 Page ID 唯一。
+4. 业务前端页面可经业务 `webui.Assets` + `httpapi.HandlerOptions.AppAssets` 挂载到 `/assets/app/` 接入；脚手架（`easyadmin new`/`module add`/`lint`）已交付，框架升级前仍须自行保证 Page ID 唯一。
 
 完整缺口清单（G1-G8）、影响与关闭阶段见 [docs/SCAFFOLD_AND_UPGRADE.md](docs/SCAFFOLD_AND_UPGRADE.md) 第 8 节。
 
@@ -169,7 +168,7 @@ lib/easyconf、lib/easydb、lib/easyserver 是独立地基库；不反向依赖 
 | P5 | CLI 与模块生态 | 项目模板、模块生成、Provider/Adapter、示例 | v0.5 |
 | P6 | 稳定与正式发行 | 安全、性能、兼容、升级、发布与真实项目验证 | v1.0 |
 
-每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P04 已完成并归档到 `docs/done/`，计划目录当前 P05-P06 共 2 对 4 份，另有 P07 设计初稿 1 份（未成对，待定稿），见 [docs/plan/README.md](docs/plan/README.md)。
+每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P05 已完成并归档到 `docs/done/`，计划目录当前 P06 共 1 对 2 份，另有 P07 设计初稿 1 份（未成对，待定稿），见 [docs/plan/README.md](docs/plan/README.md)。
 
 ## 7. 文档索引
 
