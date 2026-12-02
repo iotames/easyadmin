@@ -4,12 +4,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/iotames/easyadmin"
+	"github.com/iotames/easyadmin/internal/agentcore"
 )
 
 const usage = `用法: easyadmin <子命令> [参数]
@@ -79,11 +81,36 @@ func buildProject() int {
 }
 
 func doctor() int {
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "doctor: 未找到 go 命令，请安装 Go 工具链")
+	format := "text"
+	for i := 0; i < len(os.Args)-1; i++ {
+		if os.Args[i] == "doctor" {
+			if i+2 < len(os.Args) && os.Args[i+1] == "--format" {
+				format = os.Args[i+2]
+			}
+			break
+		}
+	}
+	report := agentcore.NewReport("doctor", agentcore.DoctorChecks())
+	if format == "json" {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+		if !report.Passed {
+			return 4
+		}
+		fmt.Println("CLI 版本:", easyadmin.Version)
+		return 0
+	}
+	for _, r := range report.Results {
+		if r.Status == agentcore.StatusPassed {
+			continue
+		}
+		fmt.Fprintln(os.Stderr, "doctor:", r.Message)
+	}
+	if !report.Passed {
 		return 4
 	}
+	goBin, _ := exec.LookPath("go")
 	out, err := exec.Command(goBin, "version").Output()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "doctor: go version 执行失败:", err)
@@ -91,6 +118,6 @@ func doctor() int {
 	}
 	fmt.Println("CLI 版本:", easyadmin.Version)
 	fmt.Println("Go 工具链:", strings.TrimSpace(string(out)))
-	fmt.Println("环境检查通过")
+	fmt.Println("环境检查通过（go/git 可用）")
 	return 0
 }

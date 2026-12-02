@@ -243,7 +243,7 @@ Agent 报告完成时必须给出修改文件和目的、执行过的验证命�
 | easyadmin agent inspect [--format json] | 输出项目上下文快照（schema 版本、项目类型、EasyAdmin 依赖来源、Git 摘要、事实可用性） | M2 已交付 |
 | easyadmin agent capabilities [--format json] | 输出公开能力目录（唯一登记点 + 守护测试） | M2 已交付 |
 | easyadmin agent contract get <topic> | 定位正式契约文档（api/data/config/modules/frontend/logging/workflow/upgrade/compatible） | M2 已交付 |
-| easyadmin agent check --format json | 结构化质量检查 | M3 |
+| easyadmin lint [--format json] / easyadmin doctor [--format json] | 结构化质量检查（Rule ID、状态、证据、修复建议） | M3 已交付 |
 | easyadmin mcp | 启动 MCP stdio 适配器 | M6 |
 
 目标 MCP 工具包括 catalog_search、contract_get、project_check、scaffold_new 和 scaffold_module。它们均须调用同一工程核心；CLI 接口与工具参数最终以 P07 设计确认后的正式契约为准。

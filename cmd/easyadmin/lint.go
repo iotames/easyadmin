@@ -1,51 +1,46 @@
-// easyadmin lint：校验业务项目 webui/pages.js 与页面文件、SQL 目录的一致性。
+// easyadmin lint：校验业务项目 webui/pages.js 与页面文件、apps 目录的一致性。
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
+	"strings"
+
+	"github.com/iotames/easyadmin/internal/agentcore"
 )
 
-var entryPattern = regexp.MustCompile(`(?m)^\s*'([^']+)'\s*:\s*\(\)\s*=>\s*import\('([^']+)'\)`)
-
-// cmdLint 校验 pages.js：Page ID 唯一、导入文件存在；SQL 目录声明与 app 目录一致。
+// cmdLint 校验 pages.js：Page ID 唯一、导入文件存在、apps 目录一致；--format json 输出机器可读报告。
 func cmdLint(args []string) int {
-	pagesPath := filepath.Join("webui", "pages.js")
-	src, err := os.ReadFile(pagesPath)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "easyadmin lint: 未找到 webui/pages.js，请在业务项目根目录执行")
-		return 3
-	}
-	seen := map[string]bool{}
-	var ids []string
-	rc := 0
-	for _, m := range entryPattern.FindAllStringSubmatch(string(src), -1) {
-		id, target := m[1], m[2]
-		if seen[id] {
-			fmt.Fprintf(os.Stderr, "lint: Page ID 重复: %s\n", id)
-			rc = 3
-			continue
-		}
-		seen[id] = true
-		ids = append(ids, id)
-		if _, err := os.Stat(filepath.Join("webui", filepath.FromSlash(target))); err != nil {
-			fmt.Fprintf(os.Stderr, "lint: %s 导入文件不存在: %s\n", id, target)
-			rc = 3
+	format := "text"
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--format" && i+1 < len(args) {
+			format = args[i+1]
+			i++
+		} else if strings.HasPrefix(args[i], "--format=") {
+			format = strings.TrimPrefix(args[i], "--format=")
 		}
 	}
-	for _, id := range ids {
-		appDir := filepath.Join("apps", id)
-		if _, err := os.Stat(appDir); err != nil {
-			fmt.Fprintf(os.Stderr, "lint: Page ID %s 缺少 apps/%s 目录\n", id, id)
-			rc = 3
+	if format != "json" && format != "text" {
+		fmt.Fprintf(os.Stderr, "easyadmin lint: 不支持的输出格式 %q\n", format)
+		return 2
+	}
+	report := agentcore.NewReport("lint", agentcore.LintChecks("."))
+	if format == "json" {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+	} else {
+		for _, r := range report.Results {
+			if r.Status == agentcore.StatusPassed {
+				fmt.Println("lint:", r.Message)
+			} else {
+				fmt.Fprintf(os.Stderr, "lint: %s\n", r.Message)
+			}
 		}
 	}
-	if rc == 0 {
-		sort.Strings(ids)
-		fmt.Println("lint 通过：", len(ids), "个业务页面入口一致")
+	if report.Passed {
+		return 0
 	}
-	return rc
+	return 3
 }
