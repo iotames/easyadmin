@@ -21,6 +21,7 @@ const usage = `用法: easyadmin <子命令> [参数]
   dev                       启动管理后台（开发模式请用 -tags dev 构建）
   build                     构建当前项目
   doctor                    检查运行环境
+  agent inspect|capabilities|contract get  项目快照、能力目录与契约定位（Agent 只读入口）
   version                   输出版本
 `
 
@@ -47,6 +48,8 @@ func runCLI(args []string) int {
 		return buildProject()
 	case "doctor":
 		return doctor()
+	case "agent":
+		return cmdAgent(args[1:])
 	case "version":
 		fmt.Println("easyadmin", easyadmin.Version)
 		return 0

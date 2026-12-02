@@ -240,9 +240,9 @@ Agent 报告完成时必须给出修改文件和目的、执行过的验证命�
 
 | 规划接口 | 目的 | 计划阶段 |
 |---|---|---|
-| easyadmin agent inspect --format json | 输出项目上下文快照 | M2 |
-| easyadmin agent catalog search <query> | 查询可复用能力 | M2 |
-| easyadmin agent contract get <topic> | 定位正式契约 | M2 |
+| easyadmin agent inspect [--format json] | 输出项目上下文快照（schema 版本、项目类型、EasyAdmin 依赖来源、Git 摘要、事实可用性） | M2 已交付 |
+| easyadmin agent capabilities [--format json] | 输出公开能力目录（唯一登记点 + 守护测试） | M2 已交付 |
+| easyadmin agent contract get <topic> | 定位正式契约文档（api/data/config/modules/frontend/logging/workflow/upgrade/compatible） | M2 已交付 |
 | easyadmin agent check --format json | 结构化质量检查 | M3 |
 | easyadmin mcp | 启动 MCP stdio 适配器 | M6 |
 

@@ -7,6 +7,7 @@ require (
 	github.com/iotames/easydb v0.7.0
 	github.com/iotames/easyserver v1.8.0
 	golang.org/x/crypto v0.59.0
+	golang.org/x/mod v0.42.0
 	modernc.org/sqlite v1.34.5
 )
 

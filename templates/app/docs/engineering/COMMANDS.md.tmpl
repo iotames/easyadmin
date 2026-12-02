@@ -6,7 +6,10 @@
 | `easyadmin module add <name>` | 生成业务模块骨架 | 在项目根目录执行 |
 | `easyadmin lint` | 校验页面入口一致性 | — |
 | `easyadmin build` | 构建当前项目 | — |
-| `easyadmin doctor` | 检查运行环境 | — |
+easyadmin doctor | 检查运行环境 | -- |
+| `easyadmin agent inspect [--format json]` | 输出项目上下文快照 | Agent 只读入口 |
+| `easyadmin agent capabilities` | 输出公开能力目录 | Agent 只读入口 |
+| `easyadmin agent contract get <topic>` | 定位正式契约文档 | Agent 只读入口 |
 | `go build ./...` / `go test ./...` | 构建 / 测试 | 每次改动必跑 |
 
 以上命令均真实存在；项目后续新增命令时必须同步本表。

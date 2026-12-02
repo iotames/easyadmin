@@ -1,6 +1,6 @@
 # EasyAdmin 七期建设路线图
 
-> 状态：P00-P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus 设计已定稿并开工（M0-M1 已实施，执行状态见 `docs/plan/TODO.md`）。每期在计划目录根部配对 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md`，已完成项目归档到 `docs/done/`。计划治理以 `docs/plan/README.md` 为唯一权威。
+> 状态：P00-P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus 设计已定稿并开工（M0-M2 已实施，执行状态见 `docs/plan/TODO.md`）。每期在计划目录根部配对 `<项目>_DESIGN_PLAN.md` 与 `<项目>_IMPL_PLAN.md`，已完成项目归档到 `docs/done/`。计划治理以 `docs/plan/README.md` 为唯一权威。
 
 ## 1. 总体策略
 
