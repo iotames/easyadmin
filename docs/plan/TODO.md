@@ -11,7 +11,7 @@
 | STEP3 | 项目上下文快照与能力目录（M2） | 已完成 | `agentcore` 单测 + CLI 实测输出；详见 STEP3 回填区 |
 | STEP4 | 结构化检查核心与机器可读报告（M3） | 已完成 | 正反例测试 + JSON 报告实测；详见 STEP4 回填区 |
 | STEP5 | 工程任务工作流与证据（M4） | 已完成 | `TestPlanTemplatesRendered` 全绿；详见 STEP5 回填区 |
-| STEP6 | 安全写操作与命令策略（M5） | 未开始 | 待回填 |
+| STEP6 | 安全写操作与命令策略（M5） | 已完成 | 正反例测试 + CLI 收敛；详见 STEP6 回填区 |
 | STEP7 | MCP 协议适配（M6） | 未开始 | 待回填 |
 | STEP8 | 维护演进与兼容性分析（M7） | 未开始 | 待回填 |
 | STEP9 | 端到端验收（M8） | 未开始 | 待回填 |
@@ -34,3 +34,4 @@
 | 2026-12-02 | STEP3（M2）完成：`internal/agentcore` 快照/能力目录/契约定位 + `easyadmin agent` 只读入口 |
 | 2026-12-02 | STEP4（M3）完成：检查核心入 agentcore，lint/doctor 支持 JSON，退出码兼容 |
 | 2026-12-02 | STEP5（M4）完成：业务项目计划模板三件与 STEP 回填区模板入 scaffold |
+| 2026-12-02 | STEP6（M5）完成：路径边界、SafeRun 命令策略、渲染拒绝覆盖与回滚 |

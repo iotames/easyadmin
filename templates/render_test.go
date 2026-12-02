@@ -81,6 +81,22 @@ func TestRenderTreeFailureLeavesNoFiles(t *testing.T) {
 	}
 }
 
+// TestRenderModuleRejectsOverwrite 回归：目标已存在时拒绝覆盖，不留半成品。
+func TestRenderModuleRejectsOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	if err := RenderModule(ModuleData{Module: "orders", Title: "订单"}, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenderModule(ModuleData{Module: "orders", Title: "订单"}, dir); err == nil {
+		t.Fatal("目标已存在应拒绝覆盖")
+	}
+	// 首次生成的文件不得被半成品破坏。
+	data, err := os.ReadFile(filepath.Join(dir, "apps", "orders", "app.go"))
+	if err != nil || len(data) == 0 {
+		t.Fatalf("已有文件被破坏: %v", err)
+	}
+}
+
 // TestGeneratedProjectBuilds 把 replace 指向仓库根后构建，验证生成项目只依赖公开门面。
 func TestGeneratedProjectBuilds(t *testing.T) {
 	if testing.Short() {

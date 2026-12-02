@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/iotames/easyadmin"
 	"github.com/iotames/easyadmin/internal/agentcore"
@@ -70,9 +70,11 @@ func serve(flags []string) int {
 }
 
 func buildProject() int {
-	cmd := exec.Command("go", "build", "./...")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	out, err := agentcore.SafeRun(agentcore.CommandSpec{Bin: "go", Args: []string{"build", "./..."}, Timeout: 15 * time.Minute, MaxBytes: 4 << 20})
+	if out != "" {
+		fmt.Print(out)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "easyadmin: 构建失败:", err)
 		return 3
 	}
@@ -110,8 +112,7 @@ func doctor() int {
 	if !report.Passed {
 		return 4
 	}
-	goBin, _ := exec.LookPath("go")
-	out, err := exec.Command(goBin, "version").Output()
+	out, err := agentcore.SafeRun(agentcore.CommandSpec{Bin: "go", Args: []string{"version"}})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "doctor: go version 执行失败:", err)
 		return 4

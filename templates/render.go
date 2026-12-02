@@ -93,6 +93,9 @@ func renderTree(fsys fs.FS, root string, data any, pathVars map[string]string, d
 	}
 	for _, rel := range files {
 		out := filepath.Join(dir, rel)
+		if _, err := os.Lstat(out); err == nil {
+			return fmt.Errorf("目标已存在，拒绝覆盖: %s", rel)
+		}
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
