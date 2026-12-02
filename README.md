@@ -24,27 +24,11 @@ easyadmin module add orders
 go run ./cmd/myapp
 ~~~
 
-## AI Agent 快速接入
+## Agent 工程化支持
 
-以 Codex CLI 为例。在 EasyAdmin 仓库根目录启动 Agent：
+目标是在**业务项目根目录**让 Agent 先识别项目自身的业务模块，再发现和复用 EasyAdmin 的公共基础设施与内置能力，按正式契约完成开发和验证。
 
-~~~bash
-npm install -g @openai/codex@latest
-cd easyadmin
-codex
-~~~
-
-Codex CLI 安装见[官方文档](https://developers.openai.com/codex/cli)。启动时会自动读取仓库的 AGENTS.md，规则加载机制见[项目指令说明](https://developers.openai.com/codex/agent-configuration/agents-md)。首次可发送这条只读任务：
-
-~~~text
-先阅读 AGENTS.md、README.md、docs/ARCHITECTURE.md 和 docs/plan/README.md。
-只读了解项目分层、模块注册入口、统一基础设施入口和测试命令，
-用简洁清单汇报；不要修改文件。
-~~~
-
-**P07 规划中：** easyadmin new 将为业务项目生成 Agent 规则与 Skill；后续 M6 提供可选 MCP 接入。当前尚无 EasyAdmin MCP 服务，不需要配置 MCP。
-
-完整场景与任务指令见 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
+P07 Agent-plus 目前处于设计阶段；业务项目规则包、能力发现和结构化检查尚未交付。实施方案见 [P07 设计计划](docs/plan/P07_AGENT_PLUS_DESIGN_PLAN.md) 与 [Agent 工程使用指南](docs/AGENT_ENGINEERING_GUIDE.md)。
 
 ## 核心能力
 
