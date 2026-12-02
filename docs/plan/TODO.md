@@ -7,7 +7,7 @@
 | STEP | 名称 | 状态 | 验收证据 |
 |---|---|---|---|
 | STEP1 | 基线、缺陷修复与基础设施公开接线（M0） | 已完成 | 回归用例 3 项 + `go test/vet/race ./...` 与 `examples/biz` 测试构建全绿；详见 STEP1 回填区 |
-| STEP2 | Agent 工程项目包与脚手架接入（M1） | 未开始 | 待回填 |
+| STEP2 | Agent 工程项目包与脚手架接入（M1） | 已完成 | `TestRenderGolden`/`TestAgentDocsRendered`/`TestGeneratedProjectBuilds` 全绿；详见 STEP2 回填区 |
 | STEP3 | 项目上下文快照与能力目录（M2） | 未开始 | 待回填 |
 | STEP4 | 结构化检查核心与机器可读报告（M3） | 未开始 | 待回填 |
 | STEP5 | 工程任务工作流与证据（M4） | 未开始 | 待回填 |
@@ -30,3 +30,4 @@
 |---|---|
 | 2026-12-02 | 设计定稿（CONFIRMED），用户授权开工；建立总纲与 STEP1-9 |
 | 2026-12-02 | STEP1（M0）完成：EA-BUG-01/02 修复、`App.UseFactory` 接线交付、外部消费验证通过 |
+| 2026-12-02 | STEP2（M1）完成：业务项目 Agent 工程入口包（AGENTS.md、工程文档三件、Skill）入模板 |

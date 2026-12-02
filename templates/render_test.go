@@ -26,6 +26,9 @@ func TestRenderGolden(t *testing.T) {
 
 	for _, want := range []string{
 		"go.mod", ".gitignore", "README.md", "Makefile",
+		"AGENTS.md",
+		"docs/engineering/WORKFLOW.md", "docs/engineering/PROJECT_CONTRACT.md", "docs/engineering/COMMANDS.md",
+		"skills/easyadmin-engineering/SKILL.md",
 		"cmd/shop/main.go", "apps/README.md",
 		"webui/embed.go", "webui/pages.js", "webui/assets/styles/app.css",
 		"config/app.env.example",

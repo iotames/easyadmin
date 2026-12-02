@@ -1,0 +1,22 @@
+# {{.AppName}} 项目规则（Agent 工作入口）
+
+> 本文件是智能体进入本项目的第一份必读文档。本文只保留高优先级规则与导航；操作流程放 Skill，项目事实放正式契约文档。
+
+## 高优先级规则
+
+1. **先证据后结论**：改动前读相关代码与文档；验证必须真实执行，未执行的检查不得标记通过。
+2. **显式装配**：模块在 `cmd/{{.AppName}}/main.go` 组合根显式登记；禁止 `init()` 自动注册、目录扫描、全局单例。
+3. **SQL-first**：不引入 ORM；SQL 参数化；表结构变更同步数据字典与测试。
+4. **统一入口**：前端请求经 `core/api.js`，提示经 `core/notify.js`；业务错误带稳定 Code。
+5. **默认只读**：破坏性操作（删库、发版、合并、改权限）必须先获得人类明确授权。
+6. **文档同步**：API、表结构、页面、配置变更必须同步对应文档与测试。
+
+## 导航
+
+| 任务 | 先读 |
+|---|---|
+| 任何任务 | `docs/engineering/WORKFLOW.md` |
+| 项目结构与契约 | `docs/engineering/PROJECT_CONTRACT.md` |
+| 可用命令 | `docs/engineering/COMMANDS.md` |
+| 操作步骤（按需加载） | `skills/easyadmin-engineering/SKILL.md` |
+| EasyAdmin 公开能力 | 框架仓库 `README.md` 与 `docs/AGENT_ENGINEERING_GUIDE.md` |

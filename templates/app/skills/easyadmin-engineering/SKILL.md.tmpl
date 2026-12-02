@@ -1,0 +1,18 @@
+---
+name: easyadmin-engineering
+description: 在 EasyAdmin 业务项目中按工程纪律完成模块开发、验证与验收的操作步骤。适用于代码改动、缺陷修复和模块新增任务。
+---
+
+# EasyAdmin 业务项目工程操作
+
+## 模块开发
+
+1. 在项目根目录执行 `easyadmin module add <name>` 生成骨架；
+2. 在 `cmd/{{.AppName}}/main.go` 组合根登记模块；
+3. 业务逻辑放 `apps/<name>/`，页面放 `webui/assets/pages/<name>/`；
+4. 需要 `*db.DB` 等框架托管资源时，用 `easyadmin.App.UseFactory` 工厂注入，不自行 `sql.Open`；
+5. 运行 `go build ./...`、`go test ./...` 验证。
+
+## 缺陷修复
+
+1. 先写复现失败用例；2. 确认根因与职责归属；3. 最窄修复；4. 用例转绿后跑回归。
