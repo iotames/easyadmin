@@ -2,7 +2,7 @@
 
 > 以自研 `easyconf`、`easydb`、`easyserver` 为地基的 Go 中后台框架。把 Web 业务之外的基础设施收敛为一套透明、可组合、可独立演进的公共底座，让业务项目主要关注领域模型、业务规则和业务页面。
 
-当前状态：**P00–P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 仅有设计初稿**。仓库已有 `infra/conf`、`infra/db`、`infra/tasks`、`infra/scheduler`、`infra/credential` 等代码，任务中心与调度 Store 已具备 SQL 持久化实现（P04）；`cmd/easyadmin` 组合根、`kernel` App 生命周期、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system` 已建立。`webui/` 已落地前端内核、通用组件、样式令牌、浏览器测试面和核心页面（P00–P03 六个，P04 新增任务/文件页面，P05 新增服务器管理页面）。P05 交付 `easyadmin new/module add/lint` CLI、`templates/app` 脚手架、`easyadmin` 公共装配门面与 `examples/biz` 示例。P06 交付公开兼容契约（`docs/COMPATIBILITY.md`）、API 兼容守卫测试、升级演练与 `docs/UPGRADE.md`/`CHANGELOG.md`、基准与安全清单、release workflow（跨平台构建 + SBOM）与版本注入、双项目接入与升级演练。P00–P06 均通过 `go build ./...`、`go vet ./...`、`go test ./...`，P02/P03 另通过关键包 race 与浏览器测试面；验收证据见 `docs/done/` 对应设计计划。
+当前状态：**P00–P06 已实施、验收并归档（P06 归档于 2026-12-02）；P07 Agent-plus 已形成设计/实施计划对，待确认、未开工**。P07 将 MCP 作为工程核心的可选协议适配器，不另设 P08。仓库已有 `infra/conf`、`infra/db`、`infra/tasks`、`infra/scheduler`、`infra/credential` 等代码，任务中心与调度 Store 已具备 SQL 持久化实现（P04）；`cmd/easyadmin` 组合根、`kernel` App 生命周期、`infra/logx`、`infra/apperror`、`infra/httpapi`、`infra/auth`、`infra/audit`、`sql/` 与 `apps/system` 已建立。`webui/` 已落地前端内核、通用组件、样式令牌、浏览器测试面和核心页面（P00–P03 六个，P04 新增任务/文件页面，P05 新增服务器管理页面）。P05 交付 `easyadmin new/module add/lint` CLI、`templates/app` 脚手架、`easyadmin` 公共装配门面与 `examples/biz` 示例。P06 交付公开兼容契约（`docs/COMPATIBILITY.md`）、API 兼容守卫测试、升级演练与 `docs/UPGRADE.md`/`CHANGELOG.md`、基准与安全清单、release workflow（跨平台构建 + SBOM）与版本注入、双项目接入与升级演练。P00–P06 均通过 `go build ./...`、`go vet ./...`、`go test ./...`，P02/P03 另通过关键包 race 与浏览器测试面；验收证据见 `docs/done/` 对应设计计划。
 
 已确认：**API 统一使用 `/api/` 前缀，不设路径版本号，接口从首个公开版本起向下兼容，只增不改。**
 
@@ -168,7 +168,7 @@ lib/easyconf、lib/easydb、lib/easyserver 是独立地基库；不反向依赖 
 | P5 | CLI 与模块生态 | 项目模板、模块生成、Provider/Adapter、示例 | v0.5 |
 | P6 | 稳定与正式发行 | 安全、性能、兼容、升级、发布与真实项目验证 | v1.0 |
 
-每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P05 已完成并归档到 `docs/done/`，计划目录当前 P06 共 1 对 2 份，另有 P07 设计初稿 1 份（未成对，待定稿），见 [docs/plan/README.md](docs/plan/README.md)。
+每期严格配对：`<项目>_DESIGN_PLAN.md` 负责设计与验收边界，`<项目>_IMPL_PLAN.md` 负责文件级实施步骤、测试、风险和回退；两份文件位于 `docs/plan/` 根部，执行期 `STEPn_*.md` 放同名项目子目录。P00-P05 已完成并归档到 `docs/done/`，计划目录当前 P06 共 1 对 2 份，另有 P07 Agent-plus 设计/实施计划一对（待确认、未开工）；场景使用指南草案见 [docs/AGENT_ENGINEERING_GUIDE.md](docs/AGENT_ENGINEERING_GUIDE.md)，计划索引见 [docs/plan/PLAN.md](docs/plan/PLAN.md)。
 
 ## 7. 文档索引
 
