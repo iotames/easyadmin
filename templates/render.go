@@ -30,7 +30,14 @@ type ModuleData struct {
 
 // renderTree 把 root 下的模板树渲染到 dir；占位符同时替换路径与内容。
 func renderTree(fsys fs.FS, root string, data any, pathVars map[string]string, dir string) error {
-	return fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
+	// 先渲染到临时暂存目录，全部成功后再落位；中途失败清理暂存，不留半成品。
+	stagingRoot, err := os.MkdirTemp(dir, ".render-staging-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stagingRoot)
+
+	if err := fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -42,7 +49,7 @@ func renderTree(fsys fs.FS, root string, data any, pathVars map[string]string, d
 			rel = strings.ReplaceAll(rel, placeholder, value)
 		}
 		rel = strings.TrimSuffix(rel, ".tmpl")
-		out := filepath.Join(dir, rel)
+		out := filepath.Join(stagingRoot, rel)
 		if d.IsDir() {
 			return os.MkdirAll(out, 0o755)
 		}
@@ -63,7 +70,37 @@ func renderTree(fsys fs.FS, root string, data any, pathVars map[string]string, d
 		}
 		defer f.Close()
 		return tmpl.Execute(f, data)
-	})
+	}); err != nil {
+		return err
+	}
+
+	files := make([]string, 0, 16)
+	if err := filepath.WalkDir(stagingRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(stagingRoot, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		files = append(files, rel)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, rel := range files {
+		out := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(filepath.Join(stagingRoot, rel), out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Render 把脚手架渲染到 dir（必须已存在且为空）。

@@ -194,6 +194,10 @@ func (s *Scheduler) Start(ctx context.Context) error {
 
 	s.adoptPending(scanCtx)
 	if _, err := s.ScanOnce(scanCtx); err != nil {
+		s.mu.Lock()
+		s.started = false
+		s.cancel = nil
+		s.mu.Unlock()
 		cancel()
 		return err
 	}

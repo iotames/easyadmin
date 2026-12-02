@@ -45,9 +45,24 @@ var Version = "dev-unversioned"
 // App 是单次装配的句柄：收集业务扩展，Run 时完成全部默认装配。
 type App struct {
 	modules       []module.Module
+	factories     []ModuleFactory
 	assets        fs.FS
 	systemOptions []system.Option
 }
+
+// RuntimeDeps 是框架托管资源的类型化集合；实例由唯一组合根创建并持有，
+// 业务模块只能通过 ModuleFactory 接收窄接口，不得重复打开同类资源。
+type RuntimeDeps struct {
+	DB        *db.DB
+	Logger    *logx.Logger
+	Storage   *storage.Local
+	Tasks     *tasks.PersistedCenter
+	Scheduler *scheduler.Scheduler
+}
+
+// ModuleFactory 是显式模块工厂：组合根创建框架托管资源后调用，
+// 工厂用类型化依赖构造业务模块；禁止字符串键查询或全局单例。
+type ModuleFactory func(deps RuntimeDeps) (module.Module, error)
 
 // registrar 把 kernel 的模块登记契约桥接到 httpapi 的路由与元信息目录。
 // 桥接必须留在能同时看见 kernel 与 infra 的根包：架构守卫禁止 infra 依赖 kernel。
@@ -81,6 +96,12 @@ func New() *App { return &App{} }
 // Use 显式登记业务模块；模块 ID 重复由 kernel 装配期校验。
 func (a *App) Use(mods ...module.Module) *App {
 	a.modules = append(a.modules, mods...)
+	return a
+}
+
+// UseFactory 登记模块工厂；Run 时以框架托管资源构造模块实例。
+func (a *App) UseFactory(factories ...ModuleFactory) *App {
+	a.factories = append(a.factories, factories...)
 	return a
 }
 
@@ -195,7 +216,25 @@ func run(args []string, parent context.Context, app *App) error {
 	if err != nil {
 		return fmt.Errorf("装配系统模块: %w", err)
 	}
-	modules := append(BuiltinModules(sysModule), app.modules...)
+	deps := RuntimeDeps{
+		DB:        database,
+		Logger:    logger,
+		Storage:   fileStore,
+		Tasks:     persisted,
+		Scheduler: sched,
+	}
+	factoryModules := make([]module.Module, 0, len(app.factories))
+	for i, factory := range app.factories {
+		mod, err := factory(deps)
+		if err != nil {
+			return fmt.Errorf("模块工厂 %d 装配失败: %w", i, err)
+		}
+		if mod == nil {
+			return fmt.Errorf("模块工厂 %d 返回空模块", i)
+		}
+		factoryModules = append(factoryModules, mod)
+	}
+	modules := append(BuiltinModules(sysModule), append(app.modules, factoryModules...)...)
 
 	runtime, err := kernelapp.New(kernelapp.Options{Name: "easyadmin", Version: Version, Modules: modules})
 	if err != nil {
@@ -223,7 +262,11 @@ func run(args []string, parent context.Context, app *App) error {
 		return fmt.Errorf("启动应用: %w", err)
 	}
 	if err := sched.Start(ctx); err != nil {
-		return fmt.Errorf("启动调度器: %w", err)
+		return errors.Join(
+			fmt.Errorf("启动调度器: %w", err),
+			listener.Close(),
+			runtime.Stop(context.Background()),
+		)
 	}
 	server := &http.Server{
 		Handler: httpapi.NewHandler(httpapi.HandlerOptions{
@@ -257,5 +300,7 @@ func run(args []string, parent context.Context, app *App) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return errors.Join(runErr, server.Shutdown(shutdownCtx), runtime.Stop(shutdownCtx))
+	shutdownErr := errors.Join(runErr, server.Shutdown(shutdownCtx), runtime.Stop(shutdownCtx))
+	sched.Stop()
+	return shutdownErr
 }

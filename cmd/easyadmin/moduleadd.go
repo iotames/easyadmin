@@ -47,15 +47,15 @@ func cmdModuleAdd(args []string) int {
 		fmt.Fprintf(os.Stderr, "easyadmin module add: 模块 %s 已存在，拒绝覆盖\n", name)
 		return 3
 	}
-	if err := templates.AppendPageEntry(pagesPath, name); err != nil {
-		fmt.Fprintln(os.Stderr, "easyadmin module add:", err)
-		return 3
-	}
 	if title == "" {
 		title = name
 	}
 	if err := templates.RenderModule(templates.ModuleData{Module: name, Title: title}, "."); err != nil {
 		fmt.Fprintln(os.Stderr, "easyadmin module add: 渲染失败:", err)
+		return 3
+	}
+	if err := templates.AppendPageEntry(pagesPath, name); err != nil {
+		fmt.Fprintln(os.Stderr, "easyadmin module add:", err)
 		return 3
 	}
 	fmt.Printf("模块 %s 已生成（apps/%s、webui/assets/pages/%s、pages.js 入口已登记）\n下一步: go build ./... 验证\n", name, name, name)

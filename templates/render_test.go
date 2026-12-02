@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 const testData = `export default {};`
@@ -49,6 +50,31 @@ func TestRenderGolden(t *testing.T) {
 	main, _ := os.ReadFile(filepath.Join(dir, "cmd", "shop", "main.go"))
 	if !strings.Contains(string(main), "WithWebAssets(projectweb.Assets())") {
 		t.Fatal("生成项目 main.go 必须预置业务资源挂载（否则 module add 后页面 404）")
+	}
+}
+
+// TestRenderTreeFailureLeavesNoFiles 回归：渲染中途失败不得在目标目录留下半成品。
+func TestRenderTreeFailureLeavesNoFiles(t *testing.T) {
+	dir := t.TempDir()
+	broken := fstest.MapFS{
+		"root/ok.txt.tmpl":      &fstest.MapFile{Data: []byte("fine")},
+		"root/bad.go.tmpl":      &fstest.MapFile{Data: []byte("{{.BadTemplateSyntax")},
+		"root/after/b.txt.tmpl": &fstest.MapFile{Data: []byte("never reached")},
+	}
+	err := renderTree(broken, "root", testData, nil, dir)
+	if err == nil {
+		t.Fatal("模板解析失败应返回错误")
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("渲染失败后目标目录必须为空，实际残留: %v", names)
 	}
 }
 
