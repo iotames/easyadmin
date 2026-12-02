@@ -1,8 +1,8 @@
 # P08 实施计划：AI Agent 原生工程开发体系
 
-> 状态：草稿（依据 \`AGENT_PLUS_DESIGN_PLAN.md\`）。本文件只定义实施切片、依赖、风险和回退，不替代上层设计。设计明确确认后，才允许建立总纲与 STEP 并开始生产代码修改。
+> 状态：草稿（依据 `AGENT_PLUS_DESIGN_PLAN.md`）。本文件只定义实施切片、依赖、风险和回退，不替代上层设计。设计明确确认后，才允许建立总纲与 STEP 并开始生产代码修改。
 >
-> 执行规则：遵循 \`docs/plan/README.md\`。每个 STEP 完成后必须真实执行预写验证命令；未执行不得标记通过。所有代码缺陷先执行三轮审核。
+> 执行规则：遵循 `docs/plan/README.md`。每个 STEP 完成后必须真实执行预写验证命令；未执行不得标记通过。所有代码缺陷先执行三轮审核。
 
 ## 1. 实施范围与顺序
 
@@ -35,15 +35,15 @@
 - 记录不属于本期或证据不足的观察项，不扩大修复范围。
 
 **改动候选**
-- \`cmd/easyadmin/moduleadd.go\`、\`templates/\`：模块生成的预检、暂存、提交和回滚；
-- \`easyadmin.go\`、\`infra/scheduler/\`：调度循环生命周期的启动失败与服务退出清理；
+- `cmd/easyadmin/moduleadd.go`、`templates/`：模块生成的预检、暂存、提交和回滚；
+- `easyadmin.go`、`infra/scheduler/`：调度循环生命周期的启动失败与服务退出清理；
 - 仅在三轮审核确认后修改，不预设所有候选都必然是 Bug。
 
 **验证**
 - 对每个确认缺陷新增最小回归测试；
-- \`go test ./...\`
-- \`go test -race ./...\`
-- \`go vet ./...\`
+- `go test ./...`
+- `go test -race ./...`
+- `go vet ./...`
 - 项目与模块脚手架成功、目标冲突、渲染失败、提交失败场景；
 - 服务正常停机、监听异常退出、调度器启动失败场景。
 
@@ -58,18 +58,18 @@
 **目标**：新业务项目第一次生成时就具备清晰、简短、可执行的 Agent 工作入口。
 
 **范围**
-- 为 \`templates/app\` 增加 \`AGENTS.md\`；
-- 增加 \`docs/engineering/WORKFLOW.md\`、\`PROJECT_CONTRACT.md\`、\`COMMANDS.md\`；
-- 增加符合 Agent Skills 格式的 \`skills/easyadmin-engineering/SKILL.md\`；
+- 为 `templates/app` 增加 `AGENTS.md`；
+- 增加 `docs/engineering/WORKFLOW.md`、`PROJECT_CONTRACT.md`、`COMMANDS.md`；
+- 增加符合 Agent Skills 格式的 `skills/easyadmin-engineering/SKILL.md`；
 - 生成的工作流文档按项目任务复杂度分级；不把 EasyAdmin 仓库专用条款机械复制到业务项目；
-- \`AGENTS.md\` 负责导航与高优先级规则，Skill 负责可按需加载的操作流程；
+- `AGENTS.md` 负责导航与高优先级规则，Skill 负责可按需加载的操作流程；
 - 项目模板中不写入真实业务信息或敏感配置。
 
 **验证**
 - 模板渲染测试；
 - 生成项目目录快照测试；
 - 检查文档链接、命令名称和路径与真实 CLI 一致；
-- 生成项目 \`go build ./...\`、\`go test ./...\`；
+- 生成项目 `go build ./...`、`go test ./...`；
 - 对模板内容执行 Skill frontmatter 与目录格式校验。
 
 **完成标准**
@@ -85,7 +85,7 @@
 - 定义带 Schema 版本的项目快照结构；
 - 从模块 Manifest、配置元数据、Catalog、Router、Go module 元数据和正式文档索引读取事实；
 - 定义小而稳定的公开能力目录，覆盖基础设施、Kernel、WebUI、SQL 和工程工具；
-- 新增 CLI 只读入口，建议 \`easyadmin agent inspect --format json\` 与能力搜索入口；
+- 新增 CLI 只读入口，建议 `easyadmin agent inspect --format json` 与能力搜索入口；
 - 对纯文本契约返回权威文档位置，不强制解析复杂 Markdown；
 - 能力目录与真实包/符号/文档/守护测试建立一致性测试。
 
@@ -109,7 +109,7 @@
 **范围**
 - 定义检查规则与结果类型，稳定 Rule ID、级别、状态、证据位置和修复建议；
 - 将可复用逻辑从 CLI 展示层抽离；
-- 保留现有 \`lint\`、\`doctor\` 的用户体验，新增 JSON 输出模式；
+- 保留现有 `lint`、`doctor` 的用户体验，新增 JSON 输出模式；
 - 为架构测试补充规则正例和合法反例；
 - 检查结果区分 failed、skipped 和未执行；
 - 为 API、Manifest、页面入口、SQL/数据字典和模板约定逐步接入机器检查。
@@ -125,14 +125,14 @@
 - JSON 报告结构测试；
 - 同一规则 CLI 文本/JSON 结果一致性测试；
 - 旧 CLI 退出码和使用方式兼容测试；
-- \`go test ./...\`、\`go vet ./...\`。
+- `go test ./...`、`go vet ./...`。
 
 ### STEP5：工程任务工作流与证据（M4）
 
 **目标**：让业务项目能按项目宪法组织设计、实施、验证、续传和验收。
 
 **范围**
-- 将 \`docs/plan/README.md\` 的通用原则提炼为可复用模板，不复制框架仓库特有路径和名称；
+- 将 `docs/plan/README.md` 的通用原则提炼为可复用模板，不复制框架仓库特有路径和名称；
 - 业务项目模板提供成对设计/实施计划结构和 STEP 模板；
 - 说明小、中、大任务的规划尺度；
 - 规定任务目标、非目标、现状证据、接口/数据契约、验收条件、实施范围、依赖和风险；
@@ -178,7 +178,7 @@
 
 **范围**
 - 先确认官方当前稳定协议版本、兼容策略和目标客户端支持矩阵；
-- P07 中的 \`initialize\` 固定流程不得直接沿用；按所选官方版本的协议协商、方法和消息模式实现；
+- P07 中的 `initialize` 固定流程不得直接沿用；按所选官方版本的协议协商、方法和消息模式实现；
 - MCP tools/resources 只映射到 M2/M3/M5 工程核心；
 - 工具参数 Schema、结果 Schema、错误映射和取消行为均有测试；
 - stdio 作为本地首选传输；远程 HTTP、身份认证和多租户另行设计，不在本期顺带加入；
@@ -235,7 +235,7 @@
 
 以下为目标目录，不代表在设计确认前立即创建：
 
-\`\`\`text
+```text
 docs/
   engineering/
     WORKFLOW.md
@@ -269,9 +269,9 @@ internal/
     catalog/
     check/
     policy/
-\`\`\`
+```
 
-目录应在实施时按现有 \`docs/PROJECT_STRUCTURE.md\` 与 \`AGENTS.md\` 再核实；不得为了追求上述树形图机械新增所有包。核心功能可复用现有包时优先复用。是否需要 \`internal/engineering\` 子包以职责收敛和真实调用关系为准。
+目录应在实施时按现有 `docs/PROJECT_STRUCTURE.md` 与 `AGENTS.md` 再核实；不得为了追求上述树形图机械新增所有包。核心功能可复用现有包时优先复用。是否需要 `internal/engineering` 子包以职责收敛和真实调用关系为准。
 
 ## 4. 公共接口与输出契约设计任务
 
@@ -292,28 +292,28 @@ internal/
 ## 5. 与现有 P07 计划的处理要求
 
 1. P07 仍为未批准草案，本计划获批前不启动 P07 实施。
-2. P08 设计确认后，先更新 \`docs/plan/PLAN.md\` 的阶段关系和 P07 状态说明。
+2. P08 设计确认后，先更新 `docs/plan/PLAN.md` 的阶段关系和 P07 状态说明。
 3. 将 P07 能力目录、契约查询、项目检查与脚手架工具并入 P08 对应 STEP；不保留两份能力注册表或生成核心。
-4. MCP 协议实现按 STEP7 设计；重新核对官方 \`2026-07-28\` 规范和兼容客户端。协议不影响 M2-M5 的 CLI 核心。
+4. MCP 协议实现按 STEP7 设计；重新核对官方 `2026-07-28` 规范和兼容客户端。协议不影响 M2-M5 的 CLI 核心。
 5. P07 中尚未实现的工具能力不得在 README 或发布说明中描述为已交付。
 
 ## 6. 质量门禁与验收命令
 
 每个 Go STEP 至少按受影响范围执行：
 
-\`\`\`bash
+```bash
 gofmt -w <changed-go-files>
 go test ./<affected-packages>/...
 go test ./...
 go vet ./...
 go test -race ./...
 go build ./cmd/easyadmin
-\`\`\`
+```
 
 模板相关 STEP 还需：
-- 脚手架生成后在独立临时目录执行 \`go mod tidy\`、\`go build ./...\`、\`go test ./...\`；
+- 脚手架生成后在独立临时目录执行 `go mod tidy`、`go build ./...`、`go test ./...`；
 - 检查生成目录、模块入口、页面入口和文档链接；
-- WebUI 相关变更必须按 \`AGENTS.md\` 真实浏览器验收。
+- WebUI 相关变更必须按 `AGENTS.md` 真实浏览器验收。
 
 MCP STEP 额外要求协议互操作测试；升级 STEP 额外要求版本差异和兼容性样例。环境不支持的检查必须标注 skipped 和原因，不可计为通过。
 
@@ -334,10 +334,10 @@ MCP STEP 额外要求协议互操作测试；升级 STEP 额外要求版本差�
 
 ## 8. 开工前核对清单
 
-- [ ] \`AGENT_PLUS_DESIGN_PLAN.md\` 已由用户明确确认；
+- [ ] `AGENT_PLUS_DESIGN_PLAN.md` 已由用户明确确认；
 - [ ] 用户已另行明确授权开工；
-- [ ] 已核对当前分支相对 \`main\` 的差异，确认没有混入无关改动；
-- [ ] 已重新读取现行 \`AGENTS.md\`、计划宪法和相关正式契约；
+- [ ] 已核对当前分支相对 `main` 的差异，确认没有混入无关改动；
+- [ ] 已重新读取现行 `AGENTS.md`、计划宪法和相关正式契约；
 - [ ] 已复核 P07 计划状态，避免重复实现；
 - [ ] 已核对当前 MCP 官方规范与目标客户端支持矩阵；
 - [ ] STEP 的目标、文件清单、核实命令、完整验证和完成标准均已预写；
