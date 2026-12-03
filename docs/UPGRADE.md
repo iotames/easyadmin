@@ -6,7 +6,7 @@
 
 1. 停服：向进程发送退出信号，等待"优雅停机"日志出现。
 2. 备份数据目录（默认 `./data`，或 `--data-dir` 指定目录），至少包含：
-   - SQLite 数据库文件（默认 `easyadmin.db`；v1.0 起 SQLite 默认跟随 `--data-dir`，旧版本默认在工作目录 `data/easyadmin.db`，迁移时注意位置差异）；
+   - SQLite 数据库文件（默认 `easyadmin.db`；v0.7.0 起 SQLite 默认跟随 `--data-dir`，更早版本默认在工作目录 `data/easyadmin.db`，迁移时注意位置差异）；
    - `files/` 上传文件目录；
    - 配置文件（`.env`）。
    ```bash

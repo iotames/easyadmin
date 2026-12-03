@@ -6,7 +6,7 @@
 
 - `assets/core/`：请求、路由、布局、菜单、提示、主题、状态、格式化、DOM 安全。
 - `assets/components/`：表格、表单、筛选、弹窗、详情、时间范围、页签、标签、空态、日志、DSN、tooltip。
-- `assets/pages/`：页面入口，约定导出 `mount(ctx)` / `unmount()`；当前为空，P3 起填充。
+- `assets/pages/`：页面入口，约定导出 `mount(ctx)` / `unmount()`；内置页面与业务页面均在此登记。
 - `assets/styles/`：tokens / base / layout / components。
 - `_test/`：零依赖浏览器测试面，仅开发构建可访问。
 

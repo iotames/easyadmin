@@ -172,10 +172,10 @@
 |---|---|---|---|
 | 登记 | 调度项与 runner 绑定 | `scheduler.Register` | 模块自建 ticker |
 | 触发 | 到期扫描、跳过记账 | `Scheduler.Start` | 堆积排队 |
-
-当前 `infra/scheduler` 已有 `Store` 接口与 `MemoryStore`；数据库 Store 尚未实现。
 | 配置 | 开关、周期热更 | 配置中心 | 硬编码周期 |
 | 执行 | 统一下发任务中心 | `tasks.Submit` | 调度器内直接跑长任务 |
+
+`Store` 接口提供 `MemoryStore` 与 `NewSQLStore`（SQL 持久化）两种实现，由组合根显式装配。
 
 ### 3.10 infra/storage
 
@@ -334,5 +334,16 @@ GoFrame 值得借鉴的是组件之间一致的工程约定，而不是要求所
 - easy 系列 API、并发、关闭、热更新和驱动兼容性必须以被锁定版本的源码和测试为准。
 - 独立校验包是否成立，必须先在 P1 用真实请求 DTO 和校验规则验证；不以 GoFrame 的 `gvalid` 作为引入依赖的充分理由。
 - 国际化、缓存和完整分布式链路追踪均不是当前基础组件缺口；在真实业务需求与数据模型明确前，不新增对应子系统。
-- `tasks`、`scheduler`、`storage` 等可以从参考实现提炼设计模型，但不应在尚未完成 P2/P4 之前宣称具备可靠的持久化/接管/多实例能力。
+- `tasks`、`scheduler`、`storage` 已具备 SQL 持久化与统一门面；多实例调度与任务抢占仍未承诺，当前明确单实例优先。
 - `EmailPlugin`、`KitBus` 的源码已在当前工作区核对（见 `ROCKSYS_ASSET_REVIEW.md`）；其任务、调度、Schema、存储等实现仍作为待审查来源，完成锁定版本测试前不能标为已验证资产。
+
+## 9. Agent 工程核心（P07）
+
+| 项 | 职责 | 入口 | 禁止 |
+|---|---|---|---|
+| 工程核心 | 项目快照、能力目录、契约定位、结构化检查、升级影响分析 | `internal/agentcore` | 调用模型、存储会话记忆 |
+| 协议适配 | MCP 2026-07-28 无状态 stdio JSON-RPC | `internal/agentmcp`、`easyadmin mcp serve` | 持有第二份业务逻辑 |
+| CLI 入口 | `easyadmin agent inspect/capabilities/contract get/upgrade-plan` | `cmd/easyadmin/agent.go` | 运行期反射或目录扫描注册 |
+| 类型化接线 | 框架托管资源注入业务模块 | `easyadmin.App.UseFactory` | 字符串键 Service Locator、全局单例 |
+
+工程核心与协议适配只服务 CLI/MCP，不进入业务应用启动主链；公开兼容承诺见 `docs/COMPATIBILITY.md`。

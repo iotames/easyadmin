@@ -63,6 +63,8 @@ Go 最低版本、easy 系列版本、驱动版本和第三方依赖清单在 P0
 - `webui` 只通过同源 `/api/` 契约交互，不知道 Go 包、数据库和私有配置。
 - easy 系列不依赖 EasyAdmin，不接收框架业务逻辑。
 
+开发期工程能力独立于上述运行时分层：`internal/agentcore`（项目快照、能力目录、契约定位、检查、升级分析）与 `internal/agentmcp`（MCP 协议适配）只被 `easyadmin agent` / `easyadmin mcp serve` CLI 使用，不进入业务应用启动主链，业务应用未配置 Agent 也必须正常启动。
+
 `kernel` 不持有 infra 的具体实现。组合根负责将 `infra` 服务和模块构造函数组装为一个 App 实例。这样内核可独立测试，底层服务可替换，模块依赖关系可见。
 
 业务项目通过 `go.mod` 依赖版本化 EasyAdmin，只 import `kernel`、`infra/*`、内置 `apps` 的公开构造函数和 `webui` 契约；不把框架代码复制进业务仓库。核心结构脚本、业务结构脚本、核心配置、业务配置和前端资源分别管理，具体机制见 `docs/SCAFFOLD_AND_UPGRADE.md`。

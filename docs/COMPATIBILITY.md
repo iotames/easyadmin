@@ -1,4 +1,4 @@
-# 公开兼容性契约（v1.0 起生效）
+# 公开兼容性契约（自首个公开标签 v0.7.0 起生效）
 
 > 本文件是公开稳定面唯一清单：列入者按语义化版本承诺向下兼容；未列入者一律视为内部实现，可随时变更。修订本文件必须同步兼容测试。
 
@@ -7,7 +7,8 @@
 - 遵循语义化版本（MAJOR.MINOR.PATCH）：新增字段/路由/包/命令为 MINOR；行为兼容的修复为 PATCH；删除或改语义为 MAJOR。
 - API 路径不设版本号；兼容承诺以本清单为准，字段只增不改、类型与语义不变。
 - 弃用窗口：公开面弃用须在文档标记并保留至少一个大版本（v1 内弃用的能力到 v2 才移除）；弃用即冻结修复性变更之外的开发。
-- 框架 `easyadmin.Version` 为 var，发布时经 `-ldflags -X` 注入 tag（如 v1.0.0）；未注入时为开发占位值 `dev-unversioned`。
+- 框架 `easyadmin.Version` 为 var，发布时经 `-ldflags -X` 注入 tag（如 v0.7.0）；未注入时为开发占位值 `dev-unversioned`。
+- 内测期（0.x）如确需破坏性变更，升 MINOR 并在 CHANGELOG 显式标注迁移说明；进入 1.0 后按标准语义化版本执行。
 
 ## 2. 公开包与门面
 
@@ -15,9 +16,9 @@
 |---|---|---|
 | `kernel/app` | `App`、`Options`、`New` | 类型不删不改语义；新增字段须带默认零值可用 |
 | `kernel/module` | `Module`、`Registrar`、`Manifest`、`PageMeta`、`PermissionMeta`、`ConfigMeta`、`ConfigRegistrar`、`Lifecycle` 及配置常量 | 接口只增方法不改签名 |
-| 根包 `easyadmin` | `New/Use/WithWebAssets/DisableSystemPages/Run/RunArgs/NewRegistrar/BuiltinModules/Version` | 全部保留，参数类型不变 |
+| 根包 `easyadmin` | `New/Use/UseFactory/WithWebAssets/DisableSystemPages/Run/RunArgs/NewRegistrar/BuiltinModules/Version`、`RuntimeDeps`、`ModuleFactory` | 全部保留，参数类型不变 |
 | `infra/conf`、`infra/db`、`infra/httpapi`、`infra/logx`、`infra/apperror`、`infra/auth`、`infra/audit`、`infra/tasks`、`infra/scheduler`、`infra/storage` | 门面导出类型与函数 | 只增不改；`infra/**/internal/` 不承诺 |
-| CLI | `easyadmin serve`（默认）、`new`、`module add`、`lint` | 命令名与核心参数保留，可增不可删 |
+| CLI | `easyadmin serve`（默认）、`new`、`module add`、`lint`、`doctor`、`agent inspect/capabilities/contract get/upgrade-plan`、`mcp serve` | 命令名与核心参数保留，可增不可删；`--format json` 输出结构只增不改 |
 
 ## 3. HTTP API（`/api/`）
 

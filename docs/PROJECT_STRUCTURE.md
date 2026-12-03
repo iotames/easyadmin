@@ -8,7 +8,9 @@ easyadmin/
 ├── cmd/
 │   └── easyadmin/                 # 唯一组合根、CLI 和启动参数
 ├── internal/
-│   └── archtest/                  # 架构守卫：依赖方向与裸 fetch 静态检查
+│   ├── archtest/                  # 架构守卫：依赖方向与裸 fetch 静态检查
+│   ├── agentcore/                 # Agent 工程核心：项目快照、能力目录、契约定位、检查、升级分析
+│   └── agentmcp/                  # MCP 协议适配器：stdio 无状态 JSON-RPC，映射 agentcore
 ├── kernel/                        # App、Module 契约、注册表、生命周期
 │   ├── app/
 │   ├── module/
@@ -130,4 +132,4 @@ apps/system/users/
 - `sql/`（内嵌 SQL 结构脚本与 db.SQLSource）
 - `apps/system/`（内置用户、角色、权限、会话与审计）
 
-`cmd/easyadmin/`（组合根与 CLI 子命令入口）与 `kernel/`（app、module）已建立最小骨架；P01 新增 `infra/logx`、`infra/apperror`、`infra/httpapi` 与最小内置模块 `apps/console`；P02 新增 `infra/auth`、`infra/audit`、`sql/` 与 `apps/system`；P03 新增 `webui/assets/core/pages.js` 核心页面注册、`webui/assets/pages/` 核心页面与 `httpapi.HandlerOptions.AppAssets` 业务资源接缝；P05 新增根包装配门面 `easyadmin.go`、`templates/`（app 脚手架与模块骨架模板）、`examples/biz/`（唯一业务示例）。`internal/archtest/` 提供依赖方向与裸 fetch 守卫；Manifest 与 `core/pages.js` 的双向一致性测试复用根包 `easyadmin.BuiltinModules` 同一模块清单。`webui/` 已落地基础资产（core/components/styles/pages/_test），页面按需动态加载。
+`cmd/easyadmin/`（组合根与 CLI 子命令入口）与 `kernel/`（app、module）已建立最小骨架；P01 新增 `infra/logx`、`infra/apperror`、`infra/httpapi` 与最小内置模块 `apps/console`；P02 新增 `infra/auth`、`infra/audit`、`sql/` 与 `apps/system`；P03 新增 `webui/assets/core/pages.js` 核心页面注册、`webui/assets/pages/` 核心页面与 `httpapi.HandlerOptions.AppAssets` 业务资源接缝；P05 新增根包装配门面 `easyadmin.go`、`templates/`（app 脚手架与模块骨架模板）、`examples/biz/`（唯一业务示例）；P07 新增 `internal/agentcore`（Agent 工程核心）与 `internal/agentmcp`（MCP 协议适配）。`internal/archtest/` 提供依赖方向与裸 fetch 守卫；Manifest 与 `core/pages.js` 的双向一致性测试复用根包 `easyadmin.BuiltinModules` 同一模块清单。`webui/` 已落地基础资产（core/components/styles/pages/_test），页面按需动态加载。

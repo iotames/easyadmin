@@ -1,6 +1,6 @@
 # EasyAdmin Agent 工程使用指南
 
-> 状态：P07 实施中。本文区分已交付能力与规划接口；`easyadmin agent ...` 与 `easyadmin mcp serve`（M2-M6）已交付，其余按 STEP 推进。
+> 状态：P07 已交付并归档。本文描述的能力均为当前 main 已存在的命令与工具。
 >
 > 适用对象：使用 EasyAdmin 构建业务项目的开发者，以及 Codex CLI、IDE Agent 或其他具备仓库读写与终端能力的智能体。
 
@@ -30,17 +30,15 @@ EasyAdmin 有两种不能混为一谈的工程上下文：
 
 `examples/biz` 是框架仓库内用于验证公开消费方式的示例项目；它既能引用本地框架源码，也不代表外部业务项目会拥有相同目录。判断 Agent 的读取路径必须以当前工作区实际存在的文件和依赖解析结果为准。
 
-### 2.2 当前版本的真实状态（P07 尚未实施）
+### 2.2 当前版本的真实状态
 
-当前 `templates/app` 生成的业务项目包含 `README.md`、`go.mod`、`cmd/<app>/main.go`、`apps/`、`webui/` 等基础骨架，**尚不生成业务项目自己的 `AGENTS.md`、`docs/engineering/` 或 EasyAdmin Skill**。框架源码仓库根部的 `AGENTS.md` 只约束框架仓库中的工作，不能当作外部业务项目已经具备的规则文件。
+`templates/app` 生成的业务项目自带 Agent 工程入口：`AGENTS.md`（规则与导航）、`docs/engineering/`（工作流、项目契约、命令说明、计划模板）、`skills/easyadmin-engineering/SKILL.md`（可按需加载的操作步骤）。框架源码仓库根部的 `AGENTS.md` 只约束框架仓库中的工作；业务项目以自己生成的规则文件为准。
 
-当前可以在业务项目根目录启动 Codex CLI、IDE Agent 或其他执行器，但尚未有 P07 生成的项目规则包和能力发现工具。此时应让 Agent 先检查真实目录、`go.mod` 和组合根，再依据实际解析出的 EasyAdmin 版本查找公开契约；不要把未来模板文件写成当前必读项。
+`easyadmin agent inspect` 可识别当前是框架源码仓库还是业务消费项目，并解析该项目实际使用的 EasyAdmin module 版本与来源（module / replace / workspace）；能力目录区分"公开包存在""模块契约可登记"和"框架托管实例可注入"，不把三者混为一谈。
 
-### 2.3 P07 交付后的标准方式
+### 2.3 标准方式
 
-M1 完成后，`easyadmin new` 将为每个业务项目生成精简版 `AGENTS.md`、工程工作流、项目契约占位、命令说明和 EasyAdmin Skill。业务开发者应在**业务项目根目录**启动所选 Agent，让它从项目自身规则入口开始工作，再按任务按需加载正式契约和 Skill。
-
-M2 完成后，Agent 可识别当前是框架源码仓库还是业务消费项目，并解析该项目实际使用的 EasyAdmin module 版本和源码位置；M2 的能力目录会区分“公开包存在”“模块契约可登记”和“框架托管实例已可注入”，不再把三者混为一谈。
+业务开发者应在**业务项目根目录**启动所选 Agent，让它从项目自身的 `AGENTS.md` 规则入口开始工作，再按任务按需加载正式契约和 Skill。
 
 ### 2.4 CLI-only：不配置 MCP
 
@@ -56,33 +54,35 @@ CLI-only 不依赖 MCP 服务是否运行，也不需要远程服务。
 
 ### 2.5 MCP-assisted：通过 MCP 提供工程能力
 
-P07 的 M6 完成后，可将本机 `easyadmin mcp` 配置为 MCP stdio server。具体配置项和文件位置必须以目标客户端的当前版本为准，由本指南相应客户端的验证小节提供。
+可将本机 `easyadmin mcp serve` 配置为 MCP stdio server（无状态，逐行 JSON-RPC）。具体配置项和文件位置以目标客户端的当前版本为准。
 
 建议调用顺序：
 
-1. catalog_search：发现可复用能力与禁止自建项；
-2. contract_get：读取 API、模块、配置、数据和前端正式契约；
-3. project_check：获取结构化检查结果和规则证据；
-4. scaffold_new / scaffold_module：仅在明确需要创建项目/模块时使用；
-5. Agent 使用自身编辑器和终端完成业务实现；
-6. 再调用 project_check 并执行针对性测试、全量测试和浏览器验收。
+已交付的 MCP 工具：`project_inspect`（项目快照）、`capabilities`（能力目录）、`contract_get`（契约定位）、`lint` 与 `doctor`（结构化检查）。建议调用顺序：
+
+1. project_inspect：识别项目类型与 EasyAdmin 依赖来源；
+2. capabilities：发现可复用能力与禁止自建项；
+3. contract_get：读取 API、模块、配置、数据和前端正式契约；
+4. lint / doctor：获取结构化检查结果和规则证据；
+5. Agent 使用自身编辑器和终端完成业务实现（项目/模块生成继续使用 `easyadmin new` / `module add` CLI）；
+6. 再调用 lint 并执行针对性测试、全量测试和浏览器验收。
 
 MCP 工具默认只读；生成类操作必须指定目标目录并受路径边界保护。不得通过 MCP 暴露任意 Shell 执行能力。
 
-## 3. 当前可用能力与 P07 规划能力
+## 3. 当前可用能力
 
-| 能力 | 当前仓库已有 | P07 规划完成后 |
-|---|---|---|
-| 项目生成 | easyadmin new <module-path> <name> | 同一生成核心，并附带 Agent 工程文件 |
-| 模块生成 | easyadmin module add <name> | 事务式安全生成；MCP 转发同一核心 |
-| 项目检查 | easyadmin lint、Go test/vet/build | 统一 Rule ID、JSON 结构化结果 |
-| 项目规则 | 框架仓库根部 AGENTS.md | 每个新业务项目生成精简版 AGENTS.md |
-| Agent Skills | 模板尚未交付 | 符合 Agent Skills 规范的 EasyAdmin Skill |
-| 项目上下文 | 依赖代码和文档人工读取 | 离线静态快照 + 应用显式运行时快照 |
-| 能力与契约发现 | 人工查阅正式文档/源码 | CLI 与 MCP 共用的目录/契约查询 |
-| 工程工作流 | 仓库计划宪法已存在 | 业务项目可复用的工作流、三轮缺陷协议和续传模板 |
-| 框架基础设施运行时接线 | `infra/*` 包已有部分公开 API；`App.Use` 当前没有把框架托管的 DB/Logger/Storage/Tasks 等实例交给外部模块的接口 | M0 确定并实现向后兼容的类型化接线契约，验证实例所有权与生命周期；能力目录按真实状态区分 | 
-| MCP | `easyadmin mcp serve`（M6 已交付） | 可选协议适配器，不进入业务运行时；工具只读 |
+| 能力 | 当前仓库已有 |
+|---|---|
+| 项目生成 | `easyadmin new`，并附带 Agent 工程入口包（AGENTS.md、工程文档、Skill） |
+| 模块生成 | `easyadmin module add`：先渲染后登记 pages.js，暂存+落位，失败不留半成品 |
+| 项目检查 | `easyadmin lint`、`doctor`：统一 Rule ID、JSON 结构化结果 |
+| 项目规则 | 每个新业务项目生成精简版 `AGENTS.md` |
+| Agent Skills | `skills/easyadmin-engineering/SKILL.md` 随模板交付 |
+| 项目上下文 | `easyadmin agent inspect`：离线静态快照，装配期事实标注 not_collected |
+| 能力与契约发现 | CLI 与 MCP 共用的 `agentcore` 目录/契约查询 |
+| 工程工作流 | 业务项目自带工作流、项目契约与计划模板 |
+| 框架基础设施运行时接线 | `easyadmin.App.UseFactory` + `RuntimeDeps`：类型化注入框架托管实例，实例唯一、生命周期由组合根收口 |
+| MCP | `easyadmin mcp serve`：无状态 stdio 适配器，不进入业务运行时；工具只读 |
 
 当前 CLI 用法以源码为准。创建项目时需要提供 Go module path 和项目目录名，例如：
 
@@ -105,7 +105,7 @@ easyadmin module add orders --title="订单"
 2. 通过 go list -m -json github.com/iotames/easyadmin 确认项目使用的 EasyAdmin 版本、replace/workspace 状态和 Go 工具链解析出的依赖位置。不要猜测 module cache 路径。
 3. 阅读当前业务组合根，说明 easyadmin.New、App.Use、WithWebAssets、Run 的实际装配方式；阅读业务模块如何实现 kernel/module.Module。
 4. 从解析出的依赖位置和 go doc 中核对当前版本的公开包与符号。区分“包可导入”“模块可登记”和“框架托管运行时实例可注入”。
-5. 在 M0 的公开接线接口尚未实现并通过测试前，若公开门面没有提供某项框架托管服务的实例接线，明确报告缺口；不要自行 db.Open 创建第二个连接池，不要另建平行认证、日志、任务或存储服务。M0 完成后，只能按已验证的公开契约获取实例。
+5. 框架托管资源通过 `easyadmin.App.UseFactory` 类型化注入获取；若公开门面没有提供某项服务的接线，明确报告缺口；不要自行 db.Open 创建第二个连接池，不要另建平行认证、日志、任务或存储服务。
 6. 最后用简洁清单汇报：项目结构、模块注册入口、已确认可用的 EasyAdmin 公共能力、尚无接线的能力、实际测试命令。不要修改文件。
 ~~~
 
@@ -117,7 +117,7 @@ easyadmin module add orders --title="订单"
 
 1. 执行当前可用的 easyadmin new <module-path> <name>。
 2. 进入项目根目录，启动 Codex CLI（交互 TUI）或使用相同工作目录的非交互执行模式。
-3. 在 P07 M1 完成前，先按本指南 2.2 节的只读任务检查实际生成文件；M1 完成后再以业务项目根部 `AGENTS.md` 为规则入口，按需读取项目契约和 Skill。
+3. 以业务项目根部 `AGENTS.md` 为规则入口，按需读取项目契约和 Skill；用 `easyadmin agent inspect` 核对实际生成文件。
 4. Agent 输出项目事实摘要：目录结构、模块入口、公开接口、数据源、测试命令和待补充的项目契约。
 5. 与开发者确认业务边界、核心实体和非目标，再建立首期设计与实施计划。
 6. 首次提交前运行构建、测试、静态检查，并检查生成文件没有业务假设或敏感信息。
@@ -234,19 +234,18 @@ Agent 报告完成时必须给出修改文件和目的、执行过的验证命�
 - 删除数据、破坏性迁移、发布、合并和生产部署必须经过人类明确授权。
 - MCP 不提供任意 Shell 执行工具，也不替代宿主沙箱。
 
-## 8. P07 规划接口（尚未交付）
+## 8. 已交付接口
 
-以下为设计目标，不是当前 main 已存在的命令：
-
-| 规划接口 | 目的 | 计划阶段 |
+| 接口 | 目的 | 状态 |
 |---|---|---|
-| easyadmin agent inspect [--format json] | 输出项目上下文快照（schema 版本、项目类型、EasyAdmin 依赖来源、Git 摘要、事实可用性） | M2 已交付 |
-| easyadmin agent capabilities [--format json] | 输出公开能力目录（唯一登记点 + 守护测试） | M2 已交付 |
-| easyadmin agent contract get <topic> | 定位正式契约文档（api/data/config/modules/frontend/logging/workflow/upgrade/compatible） | M2 已交付 |
-| easyadmin lint [--format json] / easyadmin doctor [--format json] | 结构化质量检查（Rule ID、状态、证据、修复建议） | M3 已交付 |
-| easyadmin mcp serve | 启动 MCP stdio 适配器（无状态，逐行 JSON-RPC） | M6 已交付 |
+| easyadmin agent inspect [--format json] | 输出项目上下文快照（schema 版本、项目类型、EasyAdmin 依赖来源、Git 摘要、事实可用性） | 已交付 |
+| easyadmin agent capabilities [--format json] | 输出公开能力目录（唯一登记点 + 守护测试） | 已交付 |
+| easyadmin agent contract get <topic> | 定位正式契约文档（api/data/config/modules/frontend/logging/workflow/upgrade/compatible） | 已交付 |
+| easyadmin agent upgrade-plan --target <ver> | 只读升级影响分析 | 已交付 |
+| easyadmin lint [--format json] / easyadmin doctor [--format json] | 结构化质量检查（Rule ID、状态、证据、修复建议） | 已交付 |
+| easyadmin mcp serve | MCP stdio 适配器（无状态，逐行 JSON-RPC）；工具：project_inspect / capabilities / contract_get / lint / doctor | 已交付 |
 
-目标 MCP 工具包括 catalog_search、contract_get、project_check、scaffold_new 和 scaffold_module。它们均须调用同一工程核心；CLI 接口与工具参数最终以 P07 设计确认后的正式契约为准。
+生成类操作（项目/模块生成）未通过 MCP 暴露，继续使用 `easyadmin new` / `module add` CLI；接口演进遵循 `docs/COMPATIBILITY.md` 只增不改原则。
 
 ## 9. 可复制给 Agent 的任务指令
 

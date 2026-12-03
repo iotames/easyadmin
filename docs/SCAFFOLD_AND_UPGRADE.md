@@ -162,7 +162,7 @@ EasyAdmin 是独立 Go module。业务项目只通过 `go.mod` 依赖它：
 本地开发时 `examples/biz` 可用 `replace` 指向仓库内副本；生成到用户目录的项目使用上述正式 module path，不写本地 `replace`。
 
 - 业务仓库不复制 `kernel`、`infra`、内置 `apps`。
-- 升级通过 `go get` 或后续 `easyadmin upgrade` 完成，所有项目拿到同一份修复。
+- 升级通过 `go get` 前移版本完成，所有项目拿到同一份修复；`easyadmin agent upgrade-plan --target <ver>` 提供只读升级影响分析，自动执行升级的命令尚未交付。
 - `infra/internal`、框架内部包、各 app 的 `internal` 不是公开 API。
 - 框架仓库内的 `examples/biz` 可以用 `go.work` 或 `replace` 指向本地 EasyAdmin；生成到用户目录的项目不加 `replace`，始终依赖正式版本。
 - v0.x 阶段业务项目精确锁定版本；v1.0 后按语义化版本升级。P5 先提供 `doctor` 和升级文档，自动 `upgrade` 命令在 P6 有真实需求后再做，避免提前造复杂升级器。
