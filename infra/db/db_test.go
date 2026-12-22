@@ -1,8 +1,8 @@
 package db
 
 import (
-	"context"
 	"database/sql"
+	"context"
 	"errors"
 	"testing"
 
