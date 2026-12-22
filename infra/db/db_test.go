@@ -20,7 +20,7 @@ func TestRegisterSQLSourceAddsModuleScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"sqlite/core/base.sql":         "CORE",
+		"sqlite/core/base.sql":           "CORE",
 		"sqlite/sitecreator/session.sql": "SITE",
 	} {
 		got, err := database.SQL(name)
