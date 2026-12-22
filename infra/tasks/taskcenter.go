@@ -88,6 +88,7 @@ type RunFn func(ctx context.Context, setProgress SetProgressFn) error
 // Spec 提交参数。
 type Spec struct {
 	CreatedBy string // 提交来源标识（须已 RegisterCreators 注册，如 migrate / geoip_sync / sql_exec）
+	MutexKey  string // 可选的任务互斥标签；为空时回退到 MutexTaskField（默认 CreatedBy）
 	Title     string // 人类可读标题
 	Run       RunFn  // 执行体
 }
@@ -95,6 +96,8 @@ type Spec struct {
 // entry 中心内部记录（Task 快照 + 可变控制面）。
 type entry struct {
 	Task
+
+	mutexKey string // 本次执行实际采用的互斥标签；不作为用户可写的任务快照字段
 
 	cancel context.CancelFunc // 取消函数（终态后置 nil 防重复调用）
 
@@ -174,13 +177,13 @@ func (c *Center) MutexMap() map[string][]string {
 	return out
 }
 
-// conflictWith 互斥裁决（提交时调用，须持锁）：新任务标签 label 与运行中任务逐一比对，
+// conflictWith 互斥裁决（提交时调用，须持锁）：新任务解析后的标签与运行中任务逐一比对，
 // 满足任一规则即互斥——① 同标签；② 双方标签都在公共互斥集 MutexList；③ 指定互斥集
 // MutexMap 命中（双向）。返回冲突的运行中任务；nil = 可并行。
 func (c *Center) conflictWith(label string) *entry {
 	inList := func(v string) bool { return containsStr(c.mutexList, v) }
 	for _, e := range c.running {
-		rl := e.CreatedBy // MutexTaskField 当前唯一取值 CreatedBy
+		rl := e.mutexKey
 		switch {
 		case rl == label:
 			return e
@@ -261,9 +264,13 @@ func (c *Center) Submit(spec Spec) (string, error) {
 		c.mu.Unlock()
 		return "", &ErrUnknownCreator{CreatedBy: spec.CreatedBy}
 	}
-	if cur := c.conflictWith(spec.CreatedBy); cur != nil {
+	mutexKey := strings.TrimSpace(spec.MutexKey)
+	if mutexKey == "" {
+		mutexKey = spec.CreatedBy
+	}
+	if cur := c.conflictWith(mutexKey); cur != nil {
 		c.mu.Unlock()
-		return "", &ErrBusy{SpecTitle: spec.Title, Label: spec.CreatedBy, ID: cur.ID, Title: cur.Title}
+		return "", &ErrBusy{SpecTitle: spec.Title, Label: mutexKey, ID: cur.ID, Title: cur.Title}
 	}
 	c.seq++
 	id := fmt.Sprintf("%d-%d", c.epoch, c.seq)
@@ -276,7 +283,8 @@ func (c *Center) Submit(spec Spec) (string, error) {
 			Status:    StatusRunning,
 			CreatedAt: time.Now(),
 		},
-		cancel: cancel,
+		cancel:   cancel,
+		mutexKey: mutexKey,
 	}
 	c.running = append(c.running, e)
 	c.mu.Unlock()

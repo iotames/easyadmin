@@ -392,3 +392,58 @@ func TestSubmitWithHooksRollsBackPreparedLinkOnPrepareFailure(t *testing.T) {
 		t.Fatal("pending task row was not rolled back")
 	}
 }
+
+
+func TestPersistedCenterUsesPerSubmissionMutexKey(t *testing.T) {
+	p, store, registry := newPersisted(t)
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	if err := registry.Register(Handler{
+		Kind: "agent_run", Title: "Agent run",
+		Run: func(ctx context.Context, _ SetProgressFn) error {
+			started <- struct{}{}
+			<-release
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := p.Submit(context.Background(), SubmitReq{
+		Kind: "agent_run", CreatedBy: "sitecreator", MutexKey: "project:1:session:a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first task did not start")
+	}
+
+	second, err := p.Submit(context.Background(), SubmitReq{
+		Kind: "agent_run", CreatedBy: "sitecreator", MutexKey: "project:1:session:b",
+	})
+	if err != nil {
+		close(release)
+		t.Fatalf("different session task should enqueue: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("second session task did not start")
+	}
+
+	rejected, err := p.Submit(context.Background(), SubmitReq{
+		Kind: "agent_run", CreatedBy: "sitecreator", MutexKey: "project:1:session:a",
+	})
+	if !errors.Is(err, ErrBusyPersist) || rejected != "" {
+		close(release)
+		t.Fatalf("same session submit = %q, %v; want ErrBusyPersist", rejected, err)
+	}
+
+	close(release)
+	waitForTaskStatus(t, store, first, PersistSuccess)
+	waitForTaskStatus(t, store, second, PersistSuccess)
+}

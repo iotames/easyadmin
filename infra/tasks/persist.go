@@ -168,6 +168,7 @@ func (r *HandlerRegistry) Kinds() []string {
 type SubmitReq struct {
 	Kind           string
 	CreatedBy      string // 触发者：用户名 / scheduler:<name> / system
+	MutexKey       string // 可选互斥标签；空值沿用 handler kind，业务可按项目/会话实现分组并发
 	PayloadSummary string // 脱敏摘要（进入任务标题或日志，不得含秘密）
 }
 
@@ -283,6 +284,7 @@ func (p *PersistedCenter) SubmitWithHooks(ctx context.Context, req SubmitReq, ho
 
 	centerID, err := p.center.Submit(Spec{
 		CreatedBy: h.Kind,
+		MutexKey:  req.MutexKey,
 		Title:     title,
 		Run:       p.wrap(taskNo, h, record),
 	})
