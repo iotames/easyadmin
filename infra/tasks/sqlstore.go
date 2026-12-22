@@ -18,8 +18,6 @@ type SQLStore struct {
 
 func NewSQLStore(d *db.DB) *SQLStore { return &SQLStore{d: d} }
 
-func (s *SQLStore) q() db.DBTX { return s.d.EasyDB() }
-
 const taskCols = `task_no, parent_no, attempt_no, retry_of_no, kind, title, status, result_text, error_code, error_text, started_at, finished_at, created_at`
 
 func scanTask(row interface{ Scan(...any) error }) (TaskRecord, error) {
@@ -44,7 +42,7 @@ func scanTask(row interface{ Scan(...any) error }) (TaskRecord, error) {
 // InsertTask 新增 pending 记录（task_no 唯一冲突视为失败）。
 func (s *SQLStore) InsertTask(ctx context.Context, rec TaskRecord) error {
 	now := db.NowText()
-	_, err := s.q().Exec(
+	_, err := s.d.ExecContext(ctx,
 		`INSERT INTO sys_task (task_no, parent_no, attempt_no, retry_of_no, kind, title, status, created_by, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rec.TaskNo, nullIfEmpty(rec.ParentNo), rec.AttemptNo, nullIfEmpty(rec.RetryOfNo), rec.Kind, rec.Title, rec.Status, rec.CreatedBy, now, now)
@@ -60,7 +58,7 @@ func nullIfEmpty(s string) any {
 
 // DeleteTask 仅允许删除未启动的 pending 记录（提交失败回滚），终态与运行中记录不可删。
 func (s *SQLStore) DeleteTask(ctx context.Context, taskNo string) error {
-	res, err := s.q().Exec(`DELETE FROM sys_task WHERE task_no = ? AND status = 'pending'`, taskNo)
+	res, err := s.d.ExecContext(ctx, `DELETE FROM sys_task WHERE task_no = ? AND status = 'pending'`, taskNo)
 	if err != nil {
 		return err
 	}
@@ -72,7 +70,7 @@ func (s *SQLStore) DeleteTask(ctx context.Context, taskNo string) error {
 
 // MarkRunning pending→running 的唯一迁移入口（其余状态非法）。
 func (s *SQLStore) MarkRunning(ctx context.Context, taskNo string, at time.Time) error {
-	res, err := s.q().Exec(
+	res, err := s.d.ExecContext(ctx,
 		`UPDATE sys_task SET status = 'running', started_at = ?, updated_at = ? WHERE task_no = ? AND status = 'pending'`,
 		db.FormatTime(at), db.NowText(), taskNo)
 	if err != nil {
@@ -91,7 +89,7 @@ func (s *SQLStore) FinishTask(ctx context.Context, taskNo string, status Persist
 	default:
 		return fmt.Errorf("非法终态 %q", status)
 	}
-	res, err := s.q().Exec(
+	res, err := s.d.ExecContext(ctx,
 		`UPDATE sys_task SET status = ?, result_text = ?, error_code = ?, error_text = ?, finished_at = ?, updated_at = ?
 		 WHERE task_no = ? AND status = 'running'`,
 		status, resultText, errCode, errText, db.FormatTime(at), db.NowText(), taskNo)
@@ -106,14 +104,19 @@ func (s *SQLStore) FinishTask(ctx context.Context, taskNo string, status Persist
 
 // MarkInterrupted 启动收口：遗留 running/pending → interrupted（非终态一律收口，终态不动）。
 func (s *SQLStore) MarkInterrupted(ctx context.Context, taskNo, reason string, at time.Time) error {
-	_, err := s.q().Exec(
+	_, err := s.d.ExecContext(ctx,
 		`UPDATE sys_task SET status = 'interrupted', error_code = 'TASK_INTERRUPTED', error_text = ?, finished_at = ?, updated_at = ?
-		 WHERE task_no = ? AND status IN ('running', 'pending')`, reason, db.FormatTime(at), db.NowText(), taskNo)
+		 WHERE task_no = ? AND status IN ('running', 'pending')`,
+		reason, db.FormatTime(at), db.NowText(), taskNo)
 	return err
 }
 
 func (s *SQLStore) GetTask(ctx context.Context, taskNo string) (TaskRecord, error) {
-	r, err := scanTask(s.q().QueryRow(`SELECT `+taskCols+` FROM sys_task WHERE task_no = ?`, taskNo))
+	row, err := s.d.QueryRowContext(ctx, `SELECT `+taskCols+` FROM sys_task WHERE task_no = ?`, taskNo)
+	if err != nil {
+		return TaskRecord{}, err
+	}
+	r, err := scanTask(row)
 	if err != nil {
 		return TaskRecord{}, err
 	}
@@ -143,8 +146,12 @@ func (s *SQLStore) ListTasks(ctx context.Context, f TaskFilter) ([]TaskRecord, i
 		add("created_at <= ?", db.FormatTime(*f.CreatedMax))
 	}
 	cond := strings.Join(where, " AND ")
+	countRow, err := s.d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sys_task WHERE `+cond, args...)
+	if err != nil {
+		return nil, 0, err
+	}
 	var total int
-	if err := s.q().QueryRow(`SELECT COUNT(*) FROM sys_task WHERE `+cond, args...).Scan(&total); err != nil {
+	if err := countRow.Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	limit := f.Limit
@@ -158,7 +165,7 @@ func (s *SQLStore) ListTasks(ctx context.Context, f TaskFilter) ([]TaskRecord, i
 	if offset < 0 {
 		offset = 0
 	}
-	rows, err := s.q().Query(
+	rows, err := s.d.QueryContext(ctx,
 		`SELECT `+taskCols+` FROM sys_task WHERE `+cond+` ORDER BY created_at DESC LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
@@ -176,28 +183,30 @@ func (s *SQLStore) ListTasks(ctx context.Context, f TaskFilter) ([]TaskRecord, i
 	return out, total, rows.Err()
 }
 
-// AppendLog 任务日志：seq 由同任务最大值+1 保证递增（单任务执行串行，无并发写）。
+// AppendLog 使用单事务分配 seq 并插入日志，避免并发进度写入产生重复序号。
 func (s *SQLStore) AppendLog(ctx context.Context, taskNo, level, message string, at time.Time) error {
-	var seq int64
-	err := s.q().QueryRow(`SELECT COALESCE(MAX(seq), 0) + 1 FROM sys_task_log WHERE task_no = ?`, taskNo).Scan(&seq)
-	if err != nil {
+	return s.d.WithTx(ctx, func(tx *sql.Tx) error {
+		var seq int64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(seq), 0) + 1 FROM sys_task_log WHERE task_no = ?`, taskNo).Scan(&seq); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO sys_task_log (task_no, seq, level, message, created_at) VALUES (?, ?, ?, ?, ?)`,
+			taskNo, seq, level, message, db.FormatTime(at))
 		return err
-	}
-	_, err = s.q().Exec(
-		`INSERT INTO sys_task_log (task_no, seq, level, message, created_at) VALUES (?, ?, ?, ?, ?)`,
-		taskNo, seq, level, message, db.FormatTime(at))
-	return err
+	})
 }
 
 // ListLogs 任务日志（seq 升序，limit 上限 500）。
-func (s *SQLStore) ListLogs(_ context.Context, taskNo string, limit int) ([]TaskLog, error) {
+func (s *SQLStore) ListLogs(ctx context.Context, taskNo string, limit int) ([]TaskLog, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 500 {
 		limit = 500
 	}
-	rows, err := s.q().Query(
+	rows, err := s.d.QueryContext(ctx,
 		`SELECT seq, level, message, created_at FROM sys_task_log WHERE task_no = ? ORDER BY seq ASC LIMIT ?`, taskNo, limit)
 	if err != nil {
 		return nil, err
