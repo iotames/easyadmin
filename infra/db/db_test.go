@@ -2,8 +2,8 @@ package db
 
 import (
 	"context"
-	"errors"
 	"database/sql"
+	"errors"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -77,5 +77,20 @@ func TestWithTxRejectsNilContextAndCallback(t *testing.T) {
 	}
 	if err := database.WithTx(context.Background(), nil); err == nil {
 		t.Fatal("WithTx(ctx, nil) must fail")
+	}
+}
+
+func TestSQLRejectsAmbiguousModuleScriptNames(t *testing.T) {
+	database, err := Open("sqlite", ":memory:", MapSource{"module/shared.sql": "FIRST"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	if err := database.RegisterSQLSource(MapSource{"module/shared.sql": "SECOND"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.SQL("module/shared.sql"); err == nil {
+		t.Fatal("duplicate script names must not be resolved by registration order")
 	}
 }
