@@ -126,13 +126,25 @@ func (d *DB) SQL(name string) (string, error) {
 	if len(sources) == 0 {
 		return "", fmt.Errorf("db: 未配置 SQLSource，无法读取 %q", name)
 	}
-	var lastErr error
+	var (
+		found   bool
+		content string
+		lastErr error
+	)
 	for _, source := range sources {
 		txt, err := source.SQL(name)
-		if err == nil {
-			return txt, nil
+		if err != nil {
+			lastErr = err
+			continue
 		}
-		lastErr = err
+		if found {
+			return "", fmt.Errorf("db: SQL 脚本 %q 在多个 SQLSource 中重复注册", name)
+		}
+		found = true
+		content = txt
+	}
+	if found {
+		return content, nil
 	}
 	if lastErr != nil {
 		return "", fmt.Errorf("db: SQL 脚本 %q 未找到: %w", name, lastErr)
