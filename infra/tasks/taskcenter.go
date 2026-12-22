@@ -8,10 +8,9 @@
 // Spec.MutexKey 可为单个任务指定互斥标签；未指定时沿用 MutexTaskField（默认 "CreatedBy"）。
 // MutexTaskField、MutexList、MutexMap 三项规则均在解析后的互斥标签上生效，满足其一即互斥：
 //
-//` .trimEnd(),
-
-//	MutexList       公共互斥集：集内标签至多 1 个出现在运行中任务（如都碰运行库的四类任务）；
-//	MutexMap        指定互斥集：key 标签与列表内标签互斥（双向生效），表达点对点冲突。
+// MutexTaskField  未指定 Spec.MutexKey 时使用的回退字段（默认 CreatedBy）；
+// MutexList       公共互斥集：集内标签至多 1 个出现在运行中任务（如都碰运行库的四类任务）；
+// MutexMap        指定互斥集：key 标签与列表内标签互斥（双向生效），表达点对点冲突。
 //
 // 未命中任何规则即并行不设限。任务可使用稳定的项目/会话/资源键实现细粒度互斥，
 // 同时保留按 CreatedBy 回退的旧行为；确有跨类冲突的任务由装配期登记到规则集。
