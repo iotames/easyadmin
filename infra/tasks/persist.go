@@ -111,7 +111,7 @@ func ContextInfo(ctx context.Context) (TaskContextInfo, bool) {
 
 func NewHandlerRegistry() *HandlerRegistry { return &HandlerRegistry{handlers: map[string]Handler{}} }
 
-// Register 幂等注册（同 kind 后者覆盖，装配期唯一入口）。
+// Register performs an explicit one-time registration; duplicate keys are configuration errors.
 func (r *HandlerRegistry) Register(h Handler) error {
 	h.Kind = strings.ToLower(strings.TrimSpace(h.Kind))
 	if h.Kind == "" || h.Title == "" || h.Run == nil {
@@ -213,6 +213,12 @@ func (p *PersistedCenter) HandlerKinds() []string {
 }
 
 func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, error) {
+	if p == nil || p.center == nil || p.store == nil || p.handlers == nil {
+		return "", fmt.Errorf("任务中心未完整初始化")
+	}
+	if ctx == nil {
+		return "", fmt.Errorf("提交任务需要 context")
+	}
 	h, ok := p.handlers.Get(req.Kind)
 	if !ok {
 		return "", fmt.Errorf("任务类型 %q 未注册", req.Kind)
@@ -340,6 +346,12 @@ func (p *PersistedCenter) RecoverInterrupted(ctx context.Context) error {
 // Retry 对终态任务创建新尝试：仅注册为可重试（业务幂等）的 kind；新 task_no、attempt_no 递增、
 // retry_of_no 回指前次。payload 由调用方重新提供，不从旧记录恢复执行现场。
 func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary string) (string, error) {
+	if p == nil || p.center == nil || p.store == nil || p.handlers == nil {
+		return "", fmt.Errorf("任务中心未完整初始化")
+	}
+	if ctx == nil {
+		return "", fmt.Errorf("重试任务需要 context")
+	}
 	prev, err := p.store.GetTask(ctx, taskNo)
 	if err != nil {
 		return "", err

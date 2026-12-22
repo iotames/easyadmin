@@ -171,9 +171,10 @@ func TestRetryCreatesNewAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.AttemptNo != 2 || rec.RetryOfNo != first.TaskNo {
-		t.Fatalf("重试应 attempt=2 且回指前次，实际 attempt=%d retry_of=%s", rec.AttemptNo, rec.RetryOfNo)
+	if rec.AttemptNo != 2 || rec.RetryOfNo != first.TaskNo || rec.ParentNo != first.TaskNo {
+		t.Fatalf("重试应 attempt=2 且回指根任务，实际 attempt=%d retry_of=%s parent=%s", rec.AttemptNo, rec.RetryOfNo, rec.ParentNo)
 	}
+	waitForTaskStatus(t, store, no, PersistSuccess)
 }
 
 func TestRetryRejectedForNonIdempotent(t *testing.T) {
