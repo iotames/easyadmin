@@ -88,11 +88,30 @@ type Handler struct {
 type HandlerRegistry struct {
 	mu       sync.RWMutex
 	handlers map[string]Handler
+	frozen   bool
+}
+
+type taskContextKey struct{}
+
+// TaskContextInfo is the immutable identity of one persisted task execution.
+type TaskContextInfo struct {
+	TaskNo    string
+	Kind      string
+	AttemptNo int64
+}
+
+// ContextInfo returns the persisted task identity associated with a handler context.
+func ContextInfo(ctx context.Context) (TaskContextInfo, bool) {
+	if ctx == nil {
+		return TaskContextInfo{}, false
+	}
+	info, ok := ctx.Value(taskContextKey{}).(TaskContextInfo)
+	return info, ok
 }
 
 func NewHandlerRegistry() *HandlerRegistry { return &HandlerRegistry{handlers: map[string]Handler{}} }
 
-// Register 幂等注册（同 kind 后者覆盖，装配期唯一入口）。
+// Register performs an explicit one-time registration; duplicate keys are configuration errors.
 func (r *HandlerRegistry) Register(h Handler) error {
 	h.Kind = strings.ToLower(strings.TrimSpace(h.Kind))
 	if h.Kind == "" || h.Title == "" || h.Run == nil {
@@ -103,8 +122,27 @@ func (r *HandlerRegistry) Register(h Handler) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.frozen {
+		return fmt.Errorf("任务 handler registry 已冻结")
+	}
+	if _, exists := r.handlers[h.Kind]; exists {
+		return fmt.Errorf("任务 handler kind %q 已注册", h.Kind)
+	}
 	r.handlers[h.Kind] = h
 	return nil
+}
+
+// Freeze seals the handler set before task recovery and request handling begin.
+func (r *HandlerRegistry) Freeze() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.frozen = true
+}
+
+func (r *HandlerRegistry) IsFrozen() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.frozen
 }
 
 func (r *HandlerRegistry) Get(kind string) (Handler, bool) {
@@ -151,13 +189,57 @@ func NewPersistedCenter(center *Center, store PersistStore, handlers *HandlerReg
 }
 
 // Submit 提交并立即落 pending 记录；ErrBusy 时回滚记录并返回 ErrBusyPersist。
+// RegisterHandler adds a business handler during application composition.
+func (p *PersistedCenter) RegisterHandler(handler Handler) error {
+	if p == nil || p.handlers == nil {
+		return fmt.Errorf("任务中心 handler registry 未初始化")
+	}
+	return p.handlers.Register(handler)
+}
+
+// FreezeHandlers seals registrations before startup recovery and request handling.
+func (p *PersistedCenter) FreezeHandlers() {
+	if p != nil && p.handlers != nil {
+		p.handlers.Freeze()
+	}
+}
+
+// HandlerKinds returns the immutable, sorted task kind catalog.
+func (p *PersistedCenter) HandlerKinds() []string {
+	if p == nil || p.handlers == nil {
+		return nil
+	}
+	return p.handlers.Kinds()
+}
+
+// SubmitHooks connects an application-owned durable task link to the framework task row.
+// Prepare runs after the pending task row is stored but before the in-memory worker can start.
+// Rollback must be idempotent and is called if Prepare or enqueue fails.
+type SubmitHooks struct {
+	Prepare  func(context.Context, TaskRecord) error
+	Rollback func(context.Context, TaskRecord) error
+}
+
+// Submit is the basic submission path for tasks that do not need an application-owned link.
 func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, error) {
+	return p.SubmitWithHooks(ctx, req, SubmitHooks{})
+}
+
+// SubmitWithHooks stores the pending task, prepares its application-owned link, then
+// enqueues execution. This removes the race in which a task handler starts before its
+// business identity has been persisted.
+func (p *PersistedCenter) SubmitWithHooks(ctx context.Context, req SubmitReq, hooks SubmitHooks) (string, error) {
+	if p == nil || p.center == nil || p.store == nil || p.handlers == nil {
+		return "", fmt.Errorf("任务中心未完整初始化")
+	}
+	if ctx == nil {
+		return "", fmt.Errorf("提交任务需要 context")
+	}
 	h, ok := p.handlers.Get(req.Kind)
 	if !ok {
 		return "", fmt.Errorf("任务类型 %q 未注册", req.Kind)
 	}
-	// 注册过的任务 kind 即合法提交来源（RegisterCreators 幂等）：kind handler 经
-	// 装配期显式注册进 HandlerRegistry，天然具备白名单资格，无需调用方二次登记。
+	// Registered handler kinds are the creator allow-list.
 	p.center.RegisterCreators(h.Kind)
 	createdBy := strings.TrimSpace(req.CreatedBy)
 	if createdBy == "" {
@@ -168,25 +250,48 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 		return "", err
 	}
 	title := h.Title
-	if s := strings.TrimSpace(req.PayloadSummary); s != "" {
-		title = title + "：" + s
+	if summary := strings.TrimSpace(req.PayloadSummary); summary != "" {
+		title += "：" + summary
 	}
 	now := time.Now().UTC()
-	rec := TaskRecord{TaskNo: taskNo, AttemptNo: 1, Kind: h.Kind, Title: title,
-		Status: PersistPending, CreatedBy: createdBy, CreatedAt: now}
-	if err := p.store.InsertTask(ctx, rec); err != nil {
+	record := TaskRecord{
+		TaskNo: taskNo, AttemptNo: 1, Kind: h.Kind, Title: title,
+		Status: PersistPending, CreatedBy: createdBy, CreatedAt: now,
+	}
+	if err := p.store.InsertTask(ctx, record); err != nil {
 		return "", fmt.Errorf("任务记录落库失败: %w", err)
 	}
-	// Center 的互斥标签沿用 CreatedBy；kind 级互斥即同 kind 串行，与现行任务页互斥规则一致。
-	centerID, err := p.center.Submit(Spec{CreatedBy: h.Kind, Title: title, Run: p.wrap(taskNo, h)})
+
+	rollback := func(cause error) error {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		var cleanupErr error
+		if hooks.Rollback != nil {
+			cleanupErr = errors.Join(cleanupErr, hooks.Rollback(cleanupCtx, record))
+		}
+		cleanupErr = errors.Join(cleanupErr, p.store.DeleteTask(cleanupCtx, taskNo))
+		if cleanupErr != nil {
+			return errors.Join(cause, fmt.Errorf("提交回滚失败: %w", cleanupErr))
+		}
+		return cause
+	}
+	if hooks.Prepare != nil {
+		if err := hooks.Prepare(ctx, record); err != nil {
+			return "", rollback(fmt.Errorf("任务业务关联准备失败: %w", err))
+		}
+	}
+
+	centerID, err := p.center.Submit(Spec{
+		CreatedBy: h.Kind,
+		Title:     title,
+		Run:       p.wrap(taskNo, h, record),
+	})
 	if err != nil {
 		var busy *ErrBusy
 		if errors.As(err, &busy) {
-			_ = p.store.DeleteTask(ctx, taskNo) // 回滚 pending 记录：提交失败不产生任务记录
-			return "", ErrBusyPersist
+			return "", rollback(ErrBusyPersist)
 		}
-		_ = p.store.DeleteTask(ctx, taskNo) // 其余提交失败（如来源未注册）同样回滚，不留永久 pending
-		return "", err
+		return "", rollback(err)
 	}
 	p.mu.Lock()
 	p.ids[taskNo] = centerID
@@ -195,12 +300,48 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 }
 
 // wrap 包裹执行体：pending→running→终态落库；进度与日志经节流写入。
-func (p *PersistedCenter) wrap(taskNo string, h Handler) RunFn {
-	return func(ctx context.Context, setProgress SetProgressFn) error {
-		started := time.Now().UTC()
-		if err := p.store.MarkRunning(ctx, taskNo, started); err != nil {
+// 终态写入使用剥离取消信号的短时 context，确保取消时仍完成持久化收口。
+func (p *PersistedCenter) wrap(taskNo string, h Handler, record TaskRecord) RunFn {
+	return func(ctx context.Context, setProgress SetProgressFn) (runErr error) {
+		ctx = context.WithValue(ctx, taskContextKey{}, TaskContextInfo{
+			TaskNo: taskNo, Kind: record.Kind, AttemptNo: record.AttemptNo,
+		})
+		running := false
+		panicked := false
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				panicked = true
+				runErr = fmt.Errorf("任务 handler panic: %v", recovered)
+			}
+			if !running {
+				return
+			}
+			status := PersistSuccess
+			errorCode, errorText := "", ""
+			switch {
+			case ctx.Err() != nil || errors.Is(runErr, context.Canceled):
+				status = PersistCancelled
+			case panicked:
+				status, errorCode = PersistFailed, "TASK_PANIC"
+				errorText = runErr.Error()
+			case runErr != nil:
+				status, errorCode = PersistFailed, "TASK_FAILED"
+				errorText = runErr.Error()
+			}
+			persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			if err := p.store.FinishTask(persistCtx, taskNo, status, "完成", errorCode, errorText, time.Now().UTC()); err != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("任务终态落库失败: %w", err))
+			}
+			if status == PersistCancelled && runErr == nil {
+				runErr = context.Canceled
+			}
+		}()
+
+		if err := p.store.MarkRunning(ctx, taskNo, time.Now().UTC()); err != nil {
 			return fmt.Errorf("任务启动落库失败: %w", err)
 		}
+		running = true
 		var lastLog time.Time
 		progressFn := func(pr *Progress) {
 			setProgress(pr)
@@ -209,28 +350,11 @@ func (p *PersistedCenter) wrap(taskNo string, h Handler) RunFn {
 				_ = p.store.AppendLog(ctx, taskNo, "info", pr.Text, time.Now().UTC())
 			}
 		}
-		runErr := h.Run(ctx, progressFn)
-		now := time.Now().UTC()
-		switch {
-		case runErr != nil:
-			err := p.store.FinishTask(ctx, taskNo, PersistFailed, "", "TASK_FAILED", runErr.Error(), now)
-			if err != nil {
-				return fmt.Errorf("任务终态落库失败: %w", err)
-			}
-			return runErr
-		case ctx.Err() != nil: // 取消信号先于自然结束生效：与 Center 的取消裁定一致
-			err := p.store.FinishTask(ctx, taskNo, PersistCancelled, "", "", "", now)
-			if err != nil {
-				return fmt.Errorf("任务终态落库失败: %w", err)
-			}
-			return context.Canceled
-		default:
-			err := p.store.FinishTask(ctx, taskNo, PersistSuccess, "完成", "", "", now)
-			if err != nil {
-				return fmt.Errorf("任务终态落库失败: %w", err)
-			}
-			return nil
+		runErr = h.Run(ctx, progressFn)
+		if ctx.Err() != nil && runErr == nil {
+			runErr = context.Canceled
 		}
+		return runErr
 	}
 }
 
@@ -260,6 +384,12 @@ func (p *PersistedCenter) RecoverInterrupted(ctx context.Context) error {
 // Retry 对终态任务创建新尝试：仅注册为可重试（业务幂等）的 kind；新 task_no、attempt_no 递增、
 // retry_of_no 回指前次。payload 由调用方重新提供，不从旧记录恢复执行现场。
 func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary string) (string, error) {
+	if p == nil || p.center == nil || p.store == nil || p.handlers == nil {
+		return "", fmt.Errorf("任务中心未完整初始化")
+	}
+	if ctx == nil {
+		return "", fmt.Errorf("重试任务需要 context")
+	}
 	prev, err := p.store.GetTask(ctx, taskNo)
 	if err != nil {
 		return "", err
@@ -283,13 +413,17 @@ func (p *PersistedCenter) Retry(ctx context.Context, taskNo, payloadSummary stri
 	if s := strings.TrimSpace(payloadSummary); s != "" {
 		title = title + "：" + s
 	}
-	rec := TaskRecord{TaskNo: newNo, ParentNo: prev.ParentNo, AttemptNo: prev.AttemptNo + 1,
+	rootNo := prev.ParentNo
+	if rootNo == "" {
+		rootNo = prev.TaskNo
+	}
+	rec := TaskRecord{TaskNo: newNo, ParentNo: rootNo, AttemptNo: prev.AttemptNo + 1,
 		RetryOfNo: prev.TaskNo, Kind: prev.Kind, Title: title, Status: PersistPending,
 		CreatedBy: prev.CreatedBy, CreatedAt: time.Now().UTC()}
 	if err := p.store.InsertTask(ctx, rec); err != nil {
 		return "", fmt.Errorf("重试任务落库失败: %w", err)
 	}
-	centerID, err := p.center.Submit(Spec{CreatedBy: prev.Kind, Title: title, Run: p.wrap(newNo, h)})
+	centerID, err := p.center.Submit(Spec{CreatedBy: prev.Kind, Title: title, Run: p.wrap(newNo, h, rec)})
 	if err != nil {
 		var busy *ErrBusy
 		if errors.As(err, &busy) {

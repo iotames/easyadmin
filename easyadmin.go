@@ -192,9 +192,6 @@ func run(args []string, parent context.Context, app *App) error {
 	taskRegistry := tasks.NewHandlerRegistry()
 	taskCenter := tasks.New(time.Now().Unix())
 	persisted := tasks.NewPersistedCenter(taskCenter, tasks.NewSQLStore(database), taskRegistry)
-	if err := persisted.RecoverInterrupted(context.Background()); err != nil {
-		return fmt.Errorf("任务恢复收口: %w", err)
-	}
 	fileStore, err := storage.NewLocal(filepath.Join(cfg.DataDir, "files"), 100<<20)
 	if err != nil {
 		return fmt.Errorf("初始化文件存储: %w", err)
@@ -247,6 +244,12 @@ func run(args []string, parent context.Context, app *App) error {
 	}
 	if err := runtime.Register(NewRegistrar(router, catalog)); err != nil {
 		return fmt.Errorf("登记模块资源: %w", err)
+	}
+	// Built-in and business module factories have now registered their task handlers.
+	// Seal the catalog before recovery and request handling begin.
+	persisted.FreezeHandlers()
+	if err := persisted.RecoverInterrupted(context.Background()); err != nil {
+		return fmt.Errorf("任务恢复收口: %w", err)
 	}
 
 	listener, err := net.Listen("tcp", cfg.ListenAddr)

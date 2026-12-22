@@ -2,38 +2,62 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: easyadmin-ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  go:
+    name: go
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: local
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source and pinned dependencies
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           submodules: recursive
+          persist-credentials: false
 
-      - uses: actions/setup-go@v5
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: '**/go.sum'
 
-      - name: 校验格式
-        run: |
-          files=$(gofmt -l cmd kernel infra internal webui)
-          if [ -n "$files" ]; then
-            echo "以下文件未格式化，请运行 make fmt："
-            echo "$files"
-            exit 1
-          fi
+      - name: Verify Go formatting
+        run: make fmt-check
 
-      - name: 构建
-        run: go build ./...
+      - name: Verify module metadata
+        run: make tidy-check
 
-      - name: 静态检查
-        run: go vet ./...
+      - name: Verify module checksums
+        run: make mod-verify
 
-      - name: 测试
-        run: go test ./...
+      - name: Run unit and integration tests
+        run: make test
 
-      - name: 并发检查
-        run: go test -race ./...
+      - name: Run race detector
+        run: make race
+
+      - name: Run static analysis
+        run: make vet
+
+      - name: Build production application
+        run: make build
+
+      - name: Verify patch whitespace
+        run: git diff --check
