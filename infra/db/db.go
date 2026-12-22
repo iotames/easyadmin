@@ -58,10 +58,10 @@ func (m MapSource) SQL(name string) (string, error) {
 
 // DB 是通用数据访问对象，持有 easydb、可扩展 SQL 脚本源和底层连接。
 type DB struct {
-	edb       *easydb.EasyDb
-	sourceMu  sync.RWMutex
-	sources   []SQLSource
-	driver    string
+	edb      *easydb.EasyDb
+	sourceMu sync.RWMutex
+	sources  []SQLSource
+	driver   string
 }
 
 // Open 打开数据库并绑定初始 SQL 脚本源。
