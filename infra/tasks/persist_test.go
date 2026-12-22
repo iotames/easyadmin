@@ -393,7 +393,6 @@ func TestSubmitWithHooksRollsBackPreparedLinkOnPrepareFailure(t *testing.T) {
 	}
 }
 
-
 func TestPersistedCenterUsesPerSubmissionMutexKey(t *testing.T) {
 	p, store, registry := newPersisted(t)
 	started := make(chan struct{}, 2)

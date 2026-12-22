@@ -465,7 +465,6 @@ func TestListLiteLimit(t *testing.T) {
 	}
 }
 
-
 func TestMutexKeyOverrideScopesMutualExclusion(t *testing.T) {
 	c := newRuleCenter(nil, nil)
 	started := make(chan struct{}, 2)
@@ -519,8 +518,8 @@ func TestMutexKeyEmptyFallsBackToCreatedBy(t *testing.T) {
 	release := make(chan struct{})
 	id, err := c.Submit(Spec{
 		CreatedBy: "x",
-		Title: "first",
-		Run: func(context.Context, SetProgressFn) error { <-release; return nil },
+		Title:     "first",
+		Run:       func(context.Context, SetProgressFn) error { <-release; return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
