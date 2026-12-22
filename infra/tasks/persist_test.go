@@ -318,3 +318,77 @@ func waitForTaskStatus(t *testing.T, store PersistStore, taskNo string, want Per
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestSubmitWithHooksPersistsLinkBeforeHandlerStarts(t *testing.T) {
+	p, store, registry := newPersisted(t)
+	started := make(chan struct{})
+	if err := registry.Register(Handler{
+		Kind: "linked_task", Title: "Linked task",
+		Run: func(ctx context.Context, _ SetProgressFn) error {
+			info, ok := ContextInfo(ctx)
+			if !ok || info.TaskNo == "" {
+				return errors.New("task context was not initialized")
+			}
+			close(started)
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var prepared TaskRecord
+	taskNo, err := p.SubmitWithHooks(context.Background(),
+		SubmitReq{Kind: "linked_task", CreatedBy: "test"},
+		SubmitHooks{
+			Prepare: func(_ context.Context, record TaskRecord) error {
+				prepared = record
+				return nil
+			},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.TaskNo != taskNo || prepared.Status != PersistPending {
+		t.Fatalf("prepare record = %+v, task no = %s", prepared, taskNo)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("task handler did not start")
+	}
+	waitForTaskStatus(t, store, taskNo, PersistSuccess)
+}
+
+func TestSubmitWithHooksRollsBackPreparedLinkOnPrepareFailure(t *testing.T) {
+	p, store, registry := newPersisted(t)
+	if err := registry.Register(Handler{
+		Kind: "link_rollback", Title: "Rollback task",
+		Run: func(context.Context, SetProgressFn) error { return nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prepareErr := errors.New("link insert failed")
+	var prepared, rolledBack TaskRecord
+	taskNo, err := p.SubmitWithHooks(context.Background(),
+		SubmitReq{Kind: "link_rollback", CreatedBy: "test"},
+		SubmitHooks{
+			Prepare: func(_ context.Context, record TaskRecord) error {
+				prepared = record
+				return prepareErr
+			},
+			Rollback: func(_ context.Context, record TaskRecord) error {
+				rolledBack = record
+				return nil
+			},
+		},
+	)
+	if taskNo != "" || !errors.Is(err, prepareErr) {
+		t.Fatalf("SubmitWithHooks() = %q, %v; want preparation failure", taskNo, err)
+	}
+	if prepared.TaskNo == "" || rolledBack.TaskNo != prepared.TaskNo {
+		t.Fatalf("prepared/rolled back record mismatch: %+v / %+v", prepared, rolledBack)
+	}
+	if _, err := store.GetTask(context.Background(), prepared.TaskNo); err == nil {
+		t.Fatal("pending task row was not rolled back")
+	}
+}

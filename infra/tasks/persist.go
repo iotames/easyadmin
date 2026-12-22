@@ -212,7 +212,23 @@ func (p *PersistedCenter) HandlerKinds() []string {
 	return p.handlers.Kinds()
 }
 
+// SubmitHooks connects an application-owned durable task link to the framework task row.
+// Prepare runs after the pending task row is stored but before the in-memory worker can start.
+// Rollback must be idempotent and is called if Prepare or enqueue fails.
+type SubmitHooks struct {
+	Prepare  func(context.Context, TaskRecord) error
+	Rollback func(context.Context, TaskRecord) error
+}
+
+// Submit is the basic submission path for tasks that do not need an application-owned link.
 func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, error) {
+	return p.SubmitWithHooks(ctx, req, SubmitHooks{})
+}
+
+// SubmitWithHooks stores the pending task, prepares its application-owned link, then
+// enqueues execution. This removes the race in which a task handler starts before its
+// business identity has been persisted.
+func (p *PersistedCenter) SubmitWithHooks(ctx context.Context, req SubmitReq, hooks SubmitHooks) (string, error) {
 	if p == nil || p.center == nil || p.store == nil || p.handlers == nil {
 		return "", fmt.Errorf("任务中心未完整初始化")
 	}
@@ -223,8 +239,7 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 	if !ok {
 		return "", fmt.Errorf("任务类型 %q 未注册", req.Kind)
 	}
-	// 注册过的任务 kind 即合法提交来源（RegisterCreators 幂等）：kind handler 经
-	// 装配期显式注册进 HandlerRegistry，天然具备白名单资格，无需调用方二次登记。
+	// Registered handler kinds are the creator allow-list.
 	p.center.RegisterCreators(h.Kind)
 	createdBy := strings.TrimSpace(req.CreatedBy)
 	if createdBy == "" {
@@ -235,25 +250,48 @@ func (p *PersistedCenter) Submit(ctx context.Context, req SubmitReq) (string, er
 		return "", err
 	}
 	title := h.Title
-	if s := strings.TrimSpace(req.PayloadSummary); s != "" {
-		title = title + "：" + s
+	if summary := strings.TrimSpace(req.PayloadSummary); summary != "" {
+		title += "：" + summary
 	}
 	now := time.Now().UTC()
-	rec := TaskRecord{TaskNo: taskNo, AttemptNo: 1, Kind: h.Kind, Title: title,
-		Status: PersistPending, CreatedBy: createdBy, CreatedAt: now}
-	if err := p.store.InsertTask(ctx, rec); err != nil {
+	record := TaskRecord{
+		TaskNo: taskNo, AttemptNo: 1, Kind: h.Kind, Title: title,
+		Status: PersistPending, CreatedBy: createdBy, CreatedAt: now,
+	}
+	if err := p.store.InsertTask(ctx, record); err != nil {
 		return "", fmt.Errorf("任务记录落库失败: %w", err)
 	}
-	// Center 的互斥标签沿用 CreatedBy；kind 级互斥即同 kind 串行，与现行任务页互斥规则一致。
-	centerID, err := p.center.Submit(Spec{CreatedBy: h.Kind, Title: title, Run: p.wrap(taskNo, h, rec)})
+
+	rollback := func(cause error) error {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		var cleanupErr error
+		if hooks.Rollback != nil {
+			cleanupErr = errors.Join(cleanupErr, hooks.Rollback(cleanupCtx, record))
+		}
+		cleanupErr = errors.Join(cleanupErr, p.store.DeleteTask(cleanupCtx, taskNo))
+		if cleanupErr != nil {
+			return errors.Join(cause, fmt.Errorf("提交回滚失败: %w", cleanupErr))
+		}
+		return cause
+	}
+	if hooks.Prepare != nil {
+		if err := hooks.Prepare(ctx, record); err != nil {
+			return "", rollback(fmt.Errorf("任务业务关联准备失败: %w", err))
+		}
+	}
+
+	centerID, err := p.center.Submit(Spec{
+		CreatedBy: h.Kind,
+		Title:     title,
+		Run:       p.wrap(taskNo, h, record),
+	})
 	if err != nil {
 		var busy *ErrBusy
 		if errors.As(err, &busy) {
-			_ = p.store.DeleteTask(ctx, taskNo) // 回滚 pending 记录：提交失败不产生任务记录
-			return "", ErrBusyPersist
+			return "", rollback(ErrBusyPersist)
 		}
-		_ = p.store.DeleteTask(ctx, taskNo) // 其余提交失败（如来源未注册）同样回滚，不留永久 pending
-		return "", err
+		return "", rollback(err)
 	}
 	p.mu.Lock()
 	p.ids[taskNo] = centerID
