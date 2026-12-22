@@ -464,3 +464,71 @@ func TestListLiteLimit(t *testing.T) {
 		t.Fatalf("limit=0 应含全部任务, got %d", n)
 	}
 }
+
+func TestMutexKeyOverrideScopesMutualExclusion(t *testing.T) {
+	c := newRuleCenter(nil, nil)
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	run := func(context.Context, SetProgressFn) error {
+		started <- struct{}{}
+		<-release
+		return nil
+	}
+
+	firstID, err := c.Submit(Spec{CreatedBy: "x", MutexKey: "project:one:session:a", Title: "session a", Run: run})
+	if err != nil {
+		t.Fatalf("first session submit: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first task did not start")
+	}
+
+	secondID, err := c.Submit(Spec{CreatedBy: "x", MutexKey: "project:one:session:b", Title: "session b", Run: run})
+	if err != nil {
+		close(release)
+		t.Fatalf("different session should run concurrently: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("second session did not start concurrently")
+	}
+
+	_, err = c.Submit(Spec{CreatedBy: "x", MutexKey: "project:one:session:a", Title: "duplicate session a", Run: run})
+	var busy *ErrBusy
+	if !errors.As(err, &busy) {
+		close(release)
+		t.Fatalf("same session must be rejected with ErrBusy, got %v", err)
+	}
+	if busy.Label != "project:one:session:a" || busy.ID != firstID {
+		close(release)
+		t.Fatalf("busy scope = %+v, want session a task %s", busy, firstID)
+	}
+
+	close(release)
+	waitStatus(t, c, firstID, StatusDone)
+	waitStatus(t, c, secondID, StatusDone)
+}
+
+func TestMutexKeyEmptyFallsBackToCreatedBy(t *testing.T) {
+	c := newRuleCenter(nil, nil)
+	release := make(chan struct{})
+	id, err := c.Submit(Spec{
+		CreatedBy: "x",
+		Title:     "first",
+		Run:       func(context.Context, SetProgressFn) error { <-release; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Submit(Spec{CreatedBy: "x", MutexKey: " ", Title: "second", Run: func(context.Context, SetProgressFn) error { return nil }})
+	if !isBusy(err) {
+		close(release)
+		t.Fatalf("empty MutexKey must preserve CreatedBy locking, got %v", err)
+	}
+	close(release)
+	waitStatus(t, c, id, StatusDone)
+}

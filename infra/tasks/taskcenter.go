@@ -4,15 +4,16 @@
 // 无配置项、默认无超时机制（任务时长不限——后台化的意义就是摆脱请求超时；停止只有人工 Cancel
 // 一条路，ctx 为纯 WithCancel、无 deadline）。
 //
-// 并发模型（规则式互斥，非全局串行）：互斥规则是任务中心域的内存态配置，任务实例不携带
-// 互斥字段——三个域变量共同决定「能否与运行中任务并存」，满足其一即互斥、提交被拒：
+// 并发模型（规则式互斥，非全局串行）：互斥规则是任务中心域的内存态配置。
+// Spec.MutexKey 可为单个任务指定互斥标签；未指定时沿用 MutexTaskField（默认 "CreatedBy"）。
+// MutexTaskField、MutexList、MutexMap 三项规则均在解析后的互斥标签上生效，满足其一即互斥：
 //
-//	MutexTaskField  互斥键字段名（默认 "CreatedBy"，当前唯一取值）：提交比对时取任务该字段的值作互斥标签；
-//	MutexList       公共互斥集：集内标签至多 1 个出现在运行中任务（如都碰运行库的四类任务）；
-//	MutexMap        指定互斥集：key 标签与列表内标签互斥（双向生效），表达点对点冲突。
+// MutexTaskField  未指定 Spec.MutexKey 时使用的回退字段（默认 CreatedBy）；
+// MutexList       公共互斥集：集内标签至多 1 个出现在运行中任务（如都碰运行库的四类任务）；
+// MutexMap        指定互斥集：key 标签与列表内标签互斥（双向生效），表达点对点冲突。
 //
-// 未命中任何规则即并行不设限——未来新增长任务默认（各自 CreatedBy 不同、未入规则）天然并行，
-// 确有冲突面的任务由装配期把标签登记进规则集实现互斥。
+// 未命中任何规则即并行不设限。任务可使用稳定的项目/会话/资源键实现细粒度互斥，
+// 同时保留按 CreatedBy 回退的旧行为；确有跨类冲突的任务由装配期登记到规则集。
 //
 // 任务来源白名单（AllowCreatorList）：Submit 的 CreatedBy 必须已注册（内存态，装配期
 // RegisterCreators），未注册来源一律拒绝，防未知调用方混入任务列表；白名单经任务列表
@@ -88,6 +89,7 @@ type RunFn func(ctx context.Context, setProgress SetProgressFn) error
 // Spec 提交参数。
 type Spec struct {
 	CreatedBy string // 提交来源标识（须已 RegisterCreators 注册，如 migrate / geoip_sync / sql_exec）
+	MutexKey  string // 可选的任务互斥标签；为空时回退到 MutexTaskField（默认 CreatedBy）
 	Title     string // 人类可读标题
 	Run       RunFn  // 执行体
 }
@@ -95,6 +97,8 @@ type Spec struct {
 // entry 中心内部记录（Task 快照 + 可变控制面）。
 type entry struct {
 	Task
+
+	mutexKey string // 本次执行实际采用的互斥标签；不作为用户可写的任务快照字段
 
 	cancel context.CancelFunc // 取消函数（终态后置 nil 防重复调用）
 
@@ -174,13 +178,13 @@ func (c *Center) MutexMap() map[string][]string {
 	return out
 }
 
-// conflictWith 互斥裁决（提交时调用，须持锁）：新任务标签 label 与运行中任务逐一比对，
+// conflictWith 互斥裁决（提交时调用，须持锁）：新任务解析后的标签与运行中任务逐一比对，
 // 满足任一规则即互斥——① 同标签；② 双方标签都在公共互斥集 MutexList；③ 指定互斥集
 // MutexMap 命中（双向）。返回冲突的运行中任务；nil = 可并行。
 func (c *Center) conflictWith(label string) *entry {
 	inList := func(v string) bool { return containsStr(c.mutexList, v) }
 	for _, e := range c.running {
-		rl := e.CreatedBy // MutexTaskField 当前唯一取值 CreatedBy
+		rl := e.mutexKey
 		switch {
 		case rl == label:
 			return e
@@ -261,9 +265,13 @@ func (c *Center) Submit(spec Spec) (string, error) {
 		c.mu.Unlock()
 		return "", &ErrUnknownCreator{CreatedBy: spec.CreatedBy}
 	}
-	if cur := c.conflictWith(spec.CreatedBy); cur != nil {
+	mutexKey := strings.TrimSpace(spec.MutexKey)
+	if mutexKey == "" {
+		mutexKey = spec.CreatedBy
+	}
+	if cur := c.conflictWith(mutexKey); cur != nil {
 		c.mu.Unlock()
-		return "", &ErrBusy{SpecTitle: spec.Title, Label: spec.CreatedBy, ID: cur.ID, Title: cur.Title}
+		return "", &ErrBusy{SpecTitle: spec.Title, Label: mutexKey, ID: cur.ID, Title: cur.Title}
 	}
 	c.seq++
 	id := fmt.Sprintf("%d-%d", c.epoch, c.seq)
@@ -276,7 +284,8 @@ func (c *Center) Submit(spec Spec) (string, error) {
 			Status:    StatusRunning,
 			CreatedAt: time.Now(),
 		},
-		cancel: cancel,
+		cancel:   cancel,
+		mutexKey: mutexKey,
 	}
 	c.running = append(c.running, e)
 	c.mu.Unlock()
