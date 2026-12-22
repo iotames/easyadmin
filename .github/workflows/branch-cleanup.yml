@@ -58,8 +58,8 @@ jobs:
             fi
 
             actual_sha="$(gh api "repos/$repo/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
-            if [[ -z "$actual_sha" ]]; then
-              echo "SKIP $branch: ref is already absent"
+            if [[ ! "$actual_sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "SKIP $branch: ref is absent or API did not return a commit SHA"
               return 0
             fi
             if [[ "$actual_sha" != "$expected_sha" ]]; then
@@ -76,7 +76,10 @@ jobs:
             [[ -n "$branch" && -n "$merge_sha" ]] || continue
             if git merge-base --is-ancestor "$merge_sha" "refs/remotes/origin/$default_branch"; then
               current_sha="$(gh api "repos/$repo/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
-              [[ -n "$current_sha" ]] || continue
+              [[ "$current_sha" =~ ^[0-9a-f]{40}$ ]] || {
+                echo "SKIP $branch: ref is absent or API did not return a commit SHA"
+                continue
+              }
               delete_if_current "$branch" "$current_sha"
             else
               echo "SKIP $branch: PR merge commit is not reachable from $default_branch"
