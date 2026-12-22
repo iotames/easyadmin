@@ -122,7 +122,9 @@ func TestGlobalMutexReject(t *testing.T) {
 // TestMutexMapAndUnknownCreator 指定互斥集（双向生效）与来源白名单拒绝。
 func TestMutexMapAndUnknownCreator(t *testing.T) {
 	c := newRuleCenter(nil, map[string][]string{"migrate": {"geoip_sync"}})
+	migrateRelease := make(chan struct{})
 	id, err := c.Submit(Spec{CreatedBy: "migrate", Title: "迁移", Run: func(ctx context.Context, setProgress SetProgressFn) error {
+		<-migrateRelease
 		return nil
 	}})
 	if err != nil {
@@ -130,17 +132,29 @@ func TestMutexMapAndUnknownCreator(t *testing.T) {
 	}
 	// Map 正向：migrate 在跑 → geoip_sync 被拒。
 	if _, err := c.Submit(Spec{CreatedBy: "geoip_sync", Title: "同步", Run: func(ctx context.Context, setProgress SetProgressFn) error { return nil }}); !isBusy(err) {
+		close(migrateRelease)
 		t.Fatalf("MutexMap 正向应互斥, got %v", err)
 	}
+	close(migrateRelease)
 	waitStatus(t, c, id, StatusDone)
+
 	// Map 反向：geoip_sync 在跑 → migrate 被拒（双向生效）。
-	id2, _ := c.Submit(Spec{CreatedBy: "geoip_sync", Title: "同步", Run: func(ctx context.Context, setProgress SetProgressFn) error { return nil }})
+	geoipRelease := make(chan struct{})
+	id2, err := c.Submit(Spec{CreatedBy: "geoip_sync", Title: "同步", Run: func(ctx context.Context, setProgress SetProgressFn) error {
+		<-geoipRelease
+		return nil
+	}})
+	if err != nil {
+		t.Fatalf("反向 Submit: %v", err)
+	}
 	if _, err := c.Submit(Spec{CreatedBy: "migrate", Title: "迁移", Run: func(ctx context.Context, setProgress SetProgressFn) error { return nil }}); !isBusy(err) {
+		close(geoipRelease)
 		t.Fatalf("MutexMap 反向应互斥, got %v", err)
 	}
+	close(geoipRelease)
 	waitStatus(t, c, id2, StatusDone)
 
-	// 白名单：未注册来源一律拒绝。
+	// 白名单：未注册来源一律拒绝.
 	if _, err := newTestCenter().Submit(Spec{CreatedBy: "ghost", Title: "未注册", Run: func(ctx context.Context, setProgress SetProgressFn) error { return nil }}); err == nil {
 		t.Fatal("未注册来源应被拒绝")
 	} else if _, ok := err.(*ErrUnknownCreator); !ok {
