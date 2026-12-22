@@ -193,3 +193,127 @@ func TestRetryRejectedForNonIdempotent(t *testing.T) {
 		t.Fatal("非幂等任务应拒绝重试")
 	}
 }
+
+func TestHandlerRegistryRejectsDuplicatesAndFreezes(t *testing.T) {
+	registry := NewHandlerRegistry()
+	handler := Handler{Kind: "sitecreator_agent", Title: "Agent run", Run: func(context.Context, SetProgressFn) error { return nil }}
+	if err := registry.Register(handler); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(handler); err == nil {
+		t.Fatal("duplicate handler kind must be rejected")
+	}
+	registry.Freeze()
+	if !registry.IsFrozen() {
+		t.Fatal("registry must report its frozen state")
+	}
+	if err := registry.Register(Handler{Kind: "sitecreator_tool", Title: "Tool run", Run: handler.Run}); err == nil {
+		t.Fatal("registration after freeze must be rejected")
+	}
+}
+
+func TestPersistedCenterExposesHandlerRegistrationAndTaskContext(t *testing.T) {
+	p, store, _ := newPersisted(t)
+	observed := make(chan TaskContextInfo, 1)
+	if err := p.RegisterHandler(Handler{
+		Kind: "sitecreator_context", Title: "Agent context",
+		Run: func(ctx context.Context, _ SetProgressFn) error {
+			info, ok := ContextInfo(ctx)
+			if !ok {
+				return errors.New("task context info is missing")
+			}
+			observed <- info
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	taskNo, err := p.Submit(context.Background(), SubmitReq{Kind: "sitecreator_context", CreatedBy: "sitecreator"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case info := <-observed:
+		if info.TaskNo != taskNo || info.Kind != "sitecreator_context" || info.AttemptNo != 1 {
+			t.Fatalf("task context = %+v", info)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not receive persisted task context")
+	}
+	waitForTaskStatus(t, store, taskNo, PersistSuccess)
+}
+
+func TestCancellationPersistsTerminalStateAfterRunContextIsCancelled(t *testing.T) {
+	p, store, reg := newPersisted(t)
+	started := make(chan struct{})
+	if err := reg.Register(Handler{
+		Kind: "cancel_context", Title: "Cancelable task",
+		Run: func(ctx context.Context, _ SetProgressFn) error {
+			close(started)
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	taskNo, err := p.Submit(context.Background(), SubmitReq{Kind: "cancel_context", CreatedBy: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not start")
+	}
+	if _, _, ok := p.Cancel(taskNo); !ok {
+		t.Fatal("task cancellation was not accepted")
+	}
+	waitForTaskStatus(t, store, taskNo, PersistCancelled)
+	record, err := store.GetTask(context.Background(), taskNo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ErrorCode != "" {
+		t.Fatalf("cancelled task should not be recorded as a failure: %+v", record)
+	}
+}
+
+func TestHandlerPanicPersistsFailedTerminalState(t *testing.T) {
+	p, store, reg := newPersisted(t)
+	if err := reg.Register(Handler{
+		Kind: "panic_context", Title: "Panicking task",
+		Run: func(context.Context, SetProgressFn) error { panic("test panic") },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	taskNo, err := p.Submit(context.Background(), SubmitReq{Kind: "panic_context", CreatedBy: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForTaskStatus(t, store, taskNo, PersistFailed)
+	record, err := store.GetTask(context.Background(), taskNo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ErrorCode != "TASK_PANIC" {
+		t.Fatalf("panic error code = %q, want TASK_PANIC", record.ErrorCode)
+	}
+}
+
+func waitForTaskStatus(t *testing.T, store PersistStore, taskNo string, want PersistStatus) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		record, err := store.GetTask(context.Background(), taskNo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if record.Status == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("task status = %s, want %s", record.Status, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
