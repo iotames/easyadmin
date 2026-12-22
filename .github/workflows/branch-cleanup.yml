@@ -1,0 +1,93 @@
+name: Merged Branch Cleanup
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merged-branch-cleanup-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete merged feature branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Remove merged PR branches and exact stale refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          repo="$GITHUB_REPOSITORY"
+          default_branch="$(jq -r '.repository.default_branch' "$GITHUB_EVENT_PATH")"
+          git fetch origin "$default_branch:refs/remotes/origin/$default_branch"
+
+          merged_prs="$(gh pr list --repo "$repo" --state closed --base "$default_branch" --limit 1000 --json mergedAt,headRefName,headRepository,mergeCommit)"
+          open_prs="$(gh pr list --repo "$repo" --state open --limit 1000 --json headRefName,headRepository)"
+
+          is_referenced_by_open_pr() {
+            local branch="$1"
+            jq -e --arg branch "$branch" --arg repo "$repo"               'any(.[]; .headRefName == $branch and (.headRepository.nameWithOwner // "") == $repo)'               <<<"$open_prs" >/dev/null
+          }
+
+          delete_if_current() {
+            local branch="$1"
+            local expected_sha="$2"
+            local actual_sha
+
+            [[ -n "$branch" && "$branch" != "$default_branch" ]] || return 0
+            if is_referenced_by_open_pr "$branch"; then
+              echo "SKIP $branch: an open pull request still references it"
+              return 0
+            fi
+
+            actual_sha="$(gh api "repos/$repo/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
+            if [[ -z "$actual_sha" ]]; then
+              echo "SKIP $branch: ref is already absent"
+              return 0
+            fi
+            if [[ "$actual_sha" != "$expected_sha" ]]; then
+              echo "SKIP $branch: head changed (expected $expected_sha, found $actual_sha)"
+              return 0
+            fi
+
+            gh api --silent --method DELETE "repos/$repo/git/refs/heads/$branch"
+            echo "DELETED $branch ($actual_sha)"
+          }
+
+          while IFS=$'\t' read -r branch merge_sha; do
+            [[ -n "$branch" && -n "$merge_sha" ]] || continue
+            if git merge-base --is-ancestor "$merge_sha" "refs/remotes/origin/$default_branch"; then
+              current_sha="$(gh api "repos/$repo/git/ref/heads/$branch" --jq '.object.sha' 2>/dev/null || true)"
+              [[ -n "$current_sha" ]] || continue
+              delete_if_current "$branch" "$current_sha"
+            else
+              echo "SKIP $branch: PR merge commit is not reachable from $default_branch"
+            fi
+          done < <(
+            jq -r --arg repo "$repo" --arg default "$default_branch" '
+              .[]
+              | select(.mergedAt != null)
+              | select((.headRepository.nameWithOwner // "") == $repo)
+              | select(.headRefName != $default)
+              | select((.mergeCommit.oid // "") != "")
+              | [.headRefName, .mergeCommit.oid]
+              | @tsv
+            ' <<<"$merged_prs" | sort -u
+          )
+
