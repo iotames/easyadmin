@@ -39,6 +39,7 @@ jobs:
 
           merged_prs="$(gh pr list --repo "$repo" --state closed --base "$default_branch" --limit 1000 --json mergedAt,headRefName,headRepository,mergeCommit)"
           open_prs="$(gh pr list --repo "$repo" --state open --limit 1000 --json headRefName,headRepository)"
+          gh auth setup-git
 
           is_referenced_by_open_pr() {
             local branch="$1"
@@ -66,7 +67,8 @@ jobs:
               return 0
             fi
 
-            gh api --silent --method DELETE "repos/$repo/git/refs/heads/$branch"
+            echo "Deleting merged branch $branch ($actual_sha)"
+            git push origin --delete "$branch"
             echo "DELETED $branch ($actual_sha)"
           }
 
