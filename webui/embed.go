@@ -13,7 +13,7 @@ import (
 )
 
 //go:embed index.html
-//go:embed assets
+//go:embed all:assets
 var content embed.FS
 
 // FS 返回界面资源根目录：内嵌文件即包目录本身，页面与静态文件都相对它定位。
