@@ -60,6 +60,7 @@
 |---|---|---|
 | GET | `/api/meta` | 应用信息、登录态、菜单、权限、CSRF token |
 | POST | `/api/auth/login` | 登录 |
+| POST | `/api/auth/desktop-login` | 本机桌面快捷登录：一次性回环票据换取会话 |
 | POST | `/api/auth/setup` | 首次初始化（仅未初始化时可用） |
 | GET | `/healthz` | 存活探针（非 `/api/`） |
 | GET | `/readyz` | 就绪探针（非 `/api/`） |
@@ -203,6 +204,22 @@
 - 401：用户名或密码错误（不区分具体原因）；
 - 429：登录失败次数过多，返回 `retry_after_seconds`。
 
+### `POST /api/auth/desktop-login`
+
+桌面启动器使用的本机快捷登录：凭一次性票据换取与 `/api/auth/login` 相同的会话 Cookie。
+
+请求：
+
+```json
+{ "ticket": "<base64url>" }
+```
+
+规则：
+
+- 仅接受回环来源，且要求 `Host` / `Origin` 为回环同源；
+- 票据由桌面启动器在服务监听就绪后通过 `ReadyInfo.DesktopTicket` 获取，进程内存保存，120 秒有效、仅可使用一次；若存在多个可用超级管理员，绑定最早创建的那个；
+- 没有启用的超级管理员时不签发；过期、重复使用或账号失效统一返回 401 `AUTH_DESKTOP_TICKET_INVALID`；非回环来源返回 403 `AUTH_DESKTOP_FORBIDDEN`；
+- 成功与失败均写入审计（`auth.desktop_login`）。
 ### `POST /api/auth/logout`
 
 删除当前会话，返回 `{ "ok": true }`。

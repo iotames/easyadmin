@@ -4,8 +4,7 @@ package conf
 // 业务模块配置通过 Register/RegisterGroup 注册后由各自持有，不堆进本结构。
 type Config struct {
 	ListenAddr string // 管理后台监听地址
-	AdminAddr  string // 独立管理接口监听地址，空=与 ListenAddr 同端口
-	ConfigFile string // 配置文件路径；空=仅环境变量与命令行
+	ConfigFile string // 额外配置文件路径；空=使用工作目录 .env 与 default.env
 	DataDir    string // 运行数据目录：SQLite、日志、上传、缓存
 	DBDriver   string // 默认数据源驱动：sqlite/mysql/postgres
 	DBDSN      string // 默认数据源 DSN
@@ -17,7 +16,6 @@ type Config struct {
 
 const (
 	defaultListenAddr = "127.0.0.1:19527"
-	defaultAdminAddr  = ""
 	defaultConfigFile = ""
 	defaultDataDir    = "./data"
 	defaultDBDriver   = "sqlite"

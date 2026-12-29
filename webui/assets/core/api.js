@@ -159,16 +159,14 @@ export async function request(method, path, options) {
       throw err;
     }
 
-    if (response.status === 401) {
-      if (typeof config.onUnauthorized === 'function') config.onUnauthorized();
-      throw new ApiError('未登录或会话已失效：请重新登录后重试', {
-        code: 'AUTH_REQUIRED',
-        status: 401,
-      });
-    }
-
     const payload = response.status === 204 ? null : await readPayload(response);
     reachable(false);
+
+    if (response.status === 401) {
+      const isLoginRequest = path === '/api/auth/login' || path === '/api/auth/setup' || path === '/api/auth/desktop-login';
+      if (!isLoginRequest && typeof config.onUnauthorized === 'function') config.onUnauthorized();
+      throw payloadError(payload, response.status, '未登录或会话已失效，请重新登录后重试');
+    }
 
     if (!response.ok) {
       throw payloadError(payload, response.status,

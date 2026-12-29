@@ -19,16 +19,21 @@ go build -o bin/easyadmin ./cmd/easyadmin
 cd ./bin && ./easyadmin
 ```
 
-常用启动配置（环境变量或同名命令行参数均可覆盖）：
+启动配置（环境变量或同名命令行参数均可覆盖；启动后全部已注册项会生成到工作目录 `default.env`，并显示在配置中心）：
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `EASYADMIN_LISTEN` | `127.0.0.1:19527` | HTTP 监听地址 |
+| `EASYADMIN_CONFIG` | 空 | 额外配置文件路径；非空时覆盖工作目录 `.env` |
 | `EASYADMIN_DB_DRIVER` | `sqlite` | 数据源驱动 |
 | `EASYADMIN_DB_DSN` | `data/easyadmin.db` | 数据源 DSN |
-| `EASYADMIN_DATA_DIR` | `./data` | 运行数据目录 |
-| `EASYADMIN_ADMIN_PASSWORD` | 空 | 非回环地址首次初始化必填，作为确认口令 |
+| `EASYADMIN_DATA_DIR` | `./data` | 运行数据目录；默认数据库和日志路径跟随该目录 |
 | `EASYADMIN_LOG_LEVEL` | `info` | 应用日志级别 |
+| `EASYADMIN_LOG_TO_FILE` | `false` | 是否同时写入文件日志 |
+| `EASYADMIN_LOG_FILE` | `data/logs/easyadmin.log` | 日志文件路径；默认值跟随数据目录 |
+| `EASYADMIN_LOG_MAX_SIZE` | `50` | 单个日志文件上限（MB，0 表示不限） |
+| `EASYADMIN_ADMIN_PASSWORD` | 空 | 非回环地址首次初始化必填，作为确认口令 |
+| `APP_CREDENTIAL_KEY` | 空 | base64 编码的 32 字节密钥，服务器密码凭据加密用 |
 
 非回环监听时首次初始化必须设置 `EASYADMIN_ADMIN_PASSWORD`；不要把真实密钥写入仓库。
 

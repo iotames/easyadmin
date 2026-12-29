@@ -1,4 +1,4 @@
-﻿import { suite, test, ok, eq, contains, notContains } from './runner.js';
+import { suite, test, ok, eq, contains, notContains } from './runner.js';
 
 const CORE = ['api.js', 'boot.js', 'data.js', 'dom.js', 'format.js', 'layout.js', 'menu.js', 'notify.js', 'perm.js', 'router.js', 'store.js', 'theme.js'];
 const COMP = ['action-panel.js', 'badge.js', 'data-table.js', 'date-range.js', 'detail-modal.js', 'dsn-form.js', 'empty.js', 'filter-bar.js', 'form.js', 'log-view.js', 'modal.js', 'page-header.js', 'tabs.js', 'tooltip.js'];
@@ -74,7 +74,7 @@ suite('architecture', () => {
   test('生产 embed 不含 _test，dev 构建读磁盘', async () => {
     const prod = await text('../embed.go');
     const dev = await text('../embed_dev.go');
-    contains(prod, '//go:embed assets');
+    contains(prod, '//go:embed all:assets');
     notContains(prod, '//go:embed _test');
     notContains(prod, 'assets/_test');
     contains(dev, 'os.DirFS');

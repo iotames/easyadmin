@@ -25,7 +25,6 @@ import (
 var shortFlagMap = map[string]string{
 	"--listen":    "--EASYADMIN_LISTEN",
 	"--config":    "--EASYADMIN_CONFIG",
-	"--admin":     "--EASYADMIN_ADMIN",
 	"--data-dir":  "--EASYADMIN_DATA_DIR",
 	"--db-driver": "--EASYADMIN_DB_DRIVER",
 	"--db-dsn":    "--EASYADMIN_DB_DSN",
@@ -35,7 +34,7 @@ var shortFlagMap = map[string]string{
 // envFile 默认始终监听的配置文件（不存在时 easyconf 自动创建）。
 // ★ 相对当前工作目录解析，不写死绝对/固定前缀路径：程序在哪个目录运行，运行时文件就落在哪个目录。
 //
-//	开发规范要求工作目录为 bin/（make run 已 `cd bin`），故实际生成 bin/.env；禁止在项目根目录运行程序。
+//	源码仓库开发约定从 bin/ 目录运行二进制，运行时文件落在 bin/；禁止从源码根目录运行。
 const envFile = ".env"
 
 // defaultEnvFile 全量默认值快照文件：装配完成后同步所有已注册项默认值（代表代码真实兜底行为）。该文件为 easyconf 配置文件列表成员，参与取值（最低优先级兜底）。
@@ -61,7 +60,6 @@ type confManager struct {
 
 	// easyconf 绑定的底座指针（重建 Config 时取用）
 	listenAddr *string
-	adminAddr  *string
 	configFile *string
 	dataDir    *string
 	dbDriver   *string
@@ -91,7 +89,7 @@ func defaultLoader(args []string) (Manager, error) {
 	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
 
 	// 配置文件为相对工作目录路径（.env / default.env），由 easyconf 自动创建。
-	// ★ 开发规范：必须在 bin/ 目录运行程序（make run 已 `cd bin`），运行时文件跟随工作目录落在 bin/ 下。
+	// ★ 开发规范：从 bin/ 目录运行程序，运行时文件跟随工作目录落在 bin/ 下。
 	ec := easyconf.NewConf(envFile, defaultEnvFile)
 	m := &confManager{
 		ec:     ec,
@@ -120,7 +118,6 @@ func defaultLoader(args []string) (Manager, error) {
 // bindBaseVars 注册 EasyAdmin 启动配置。
 func (m *confManager) bindBaseVars() {
 	m.listenAddr = new(string)
-	m.adminAddr = new(string)
 	m.configFile = new(string)
 	m.dataDir = new(string)
 	m.dbDriver = new(string)
@@ -133,11 +130,8 @@ func (m *confManager) bindBaseVars() {
 	m.ec.StringVar(m.listenAddr, "EASYADMIN_LISTEN", defaultListenAddr, "监听地址",
 		"默认 127.0.0.1:19527；需要局域网访问时改为 0.0.0.0:19527 并配置鉴权")
 	m.setMeta("EASYADMIN_LISTEN", Meta{Group: "应用", Order: 10, HotReload: HotReloadRestart})
-	m.ec.StringVar(m.adminAddr, "EASYADMIN_ADMIN", defaultAdminAddr, "独立管理接口地址",
-		"空=与监听地址同端口；需要单独回环管理时填写 127.0.0.1:19528")
-	m.setMeta("EASYADMIN_ADMIN", Meta{Group: "应用", Order: 20, HotReload: HotReloadRestart})
 	m.ec.StringVar(m.configFile, "EASYADMIN_CONFIG", defaultConfigFile, "配置文件路径",
-		"相对工作目录；空=仅环境变量与命令行")
+		"相对工作目录；空=使用工作目录 .env 与 default.env；非空时覆盖工作目录 .env")
 	m.setMeta("EASYADMIN_CONFIG", Meta{Group: "应用", Order: 30, HotReload: HotReloadRestart})
 	m.ec.StringVar(m.dataDir, "EASYADMIN_DATA_DIR", defaultDataDir, "运行数据目录",
 		"SQLite、日志、上传和缓存默认放在此目录")
@@ -196,6 +190,16 @@ func (m *confManager) watchFiles() []string {
 func (m *confManager) reloadFilesLocked() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.reloadValuesLocked(); err != nil {
+		return err
+	}
+	m.publishLocked()
+	return nil
+}
+
+// reloadValuesLocked 按统一优先级重放配置源：工作目录 .env → 活动配置文件 → 环境变量 → 命令行。
+// 调用方须已持 m.mu（或处于装配期单线程）；本函数不发布、不加锁。
+func (m *confManager) reloadValuesLocked() error {
 	files := m.watchFiles() // 锁内读 *m.configFile（中-2：锁外读与 Set 写竞争）
 	args := m.args          // 锁内读（M4：与 syncArgsLocked 同锁串行）
 	for _, f := range files {
@@ -209,7 +213,6 @@ func (m *confManager) reloadFilesLocked() error {
 	for k, v := range parseArgsToMap(args) {
 		_ = m.ec.SetItemValue(k, v)
 	}
-	m.publishLocked()
 	return nil
 }
 
@@ -235,16 +238,19 @@ func (m *confManager) rebuildConfig() *Config {
 	if *m.dbDriver == "sqlite" && dsn == defaultDBDSN {
 		dsn = filepath.ToSlash(filepath.Join(*m.dataDir, "easyadmin.db"))
 	}
+	logFile := *m.logFile
+	if logFile == defaultLogFile {
+		logFile = filepath.ToSlash(filepath.Join(*m.dataDir, "logs", "easyadmin.log"))
+	}
 	return &Config{
 		ListenAddr: *m.listenAddr,
-		AdminAddr:  *m.adminAddr,
 		ConfigFile: *m.configFile,
 		DataDir:    *m.dataDir,
 		DBDriver:   *m.dbDriver,
 		DBDSN:      dsn,
 		LogLevel:   *m.logLevel,
 		LogToFile:  *m.logToFile,
-		LogFile:    *m.logFile,
+		LogFile:    logFile,
 		LogMaxSize: logMaxSize,
 	}
 }
@@ -300,7 +306,7 @@ func (m *confManager) Watch(fn func(*Config)) {
 }
 
 // StartWatcher 启动配置文件 mtime 轮询
-// 默认始终监听工作目录 .env（开发规范下即 bin/.env）；当 ConfigFile 非空时额外监听该文件
+// 默认始终监听工作目录 .env（开发仓库下即 bin/.env）；当 ConfigFile 非空时额外监听该文件
 func (m *confManager) StartWatcher() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -423,22 +429,19 @@ func (m *confManager) registerValue(pval any, name, defval, title string, usage 
 	default:
 		return fmt.Errorf("conf: Register(%s) 不支持类型 %T", name, pval)
 	}
-	// 注册后触发"重载 + 广播"：工作目录 .env 文件 → 环境变量 → 命令行重放
+	// 注册后触发"重载 + 广播"：工作目录 .env → 活动配置文件 → 环境变量 → 命令行重放
 	// ★ 优先级必须与 defaultLoader/reloadFilesLocked 一致（命令行 > 环境变量 > .env）：
 	// 先读文件（低优先）、再环境变量（覆盖）、最后命令行（最高）。
-	// ⚠️ 装配期例外（中-6/L1）：Register 仅在 StartWatcher 前的装配期调用，实际无并发，
-	//    故保持无锁直调 SetValuesByEnvFile/SetValuesByEnv/重放 args（与既有行为一致）。
-	//    若未来运行期再注册，须改为持 m.mu（可复用 reloadFilesLocked 的语义）。
-	if err := m.ec.SetValuesByEnvFile(envFile); err != nil {
+	// ⚠️ 必须复用 reloadValuesLocked，确保 EASYADMIN_CONFIG 指定的自定义文件同样覆盖后注册模块项。
+	m.mu.Lock()
+	err := m.reloadValuesLocked()
+	if err == nil {
+		m.publishLocked()
+	}
+	m.mu.Unlock()
+	if err != nil {
 		return err
 	}
-	if err := m.ec.SetValuesByEnv(); err != nil {
-		return err
-	}
-	for k, v := range parseArgsToMap(m.args) {
-		_ = m.ec.SetItemValue(k, v)
-	}
-	m.publish() // 装配期无并发，加锁公开版可接受（L1）
 
 	// 布尔项原始值合法性警告：easyconf 对 *bool 采用宽松解析（仅 "true" 视为真，
 	// 其余一律按 false），.env/环境变量/命令行写入 1、yes、not-a-bool 等值会被
@@ -469,6 +472,58 @@ func (m *confManager) SyncDefaultFile() error {
 		return nil
 	}
 	return os.WriteFile(defaultEnvFile, []byte(content+"\n"), 0o644)
+}
+
+// SyncFiles 在全部模块声明完成后同步配置文件。
+// default.env 写入所有已注册配置项的默认值快照；活动配置文件（默认 .env，或 --config 指定文件）
+// 仅追加缺失配置项，且使用默认值，避免把环境变量/命令行中的敏感覆盖值落盘，也不改写已有配置。
+func (m *confManager) SyncFiles() error {
+	if err := m.SyncDefaultFile(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	files := m.watchFiles()
+	if len(files) == 0 {
+		return nil
+	}
+	target := files[len(files)-1]
+	raw, err := os.ReadFile(target)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("读取配置文件 %s: %w", target, err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r", "")
+	existing := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		if key, _ := easyconf.GetConfStrByLine(line); key != "" {
+			existing[key] = true
+		}
+	}
+	var appended strings.Builder
+	for _, item := range m.ec.GetItems() {
+		if item == nil || item.Name == "" || existing[item.Name] {
+			continue
+		}
+		if appended.Len() > 0 {
+			appended.WriteString("\n\n")
+		}
+		appended.WriteString(item.DefaultString())
+		existing[item.Name] = true
+	}
+	if appended.Len() == 0 {
+		return nil
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if text != "" && !strings.HasSuffix(text, "\n\n") {
+		text += "\n"
+	}
+	text += appended.String() + "\n"
+	if err := os.WriteFile(target, []byte(text), 0o644); err != nil {
+		return fmt.Errorf("写入配置文件 %s: %w", target, err)
+	}
+	return nil
 }
 
 // Set 运行期按注册名全名设值并广播。

@@ -3,6 +3,7 @@ package conf
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,214 @@ func TestRegisterGroup(t *testing.T) {
 		}
 	}
 	t.Fatal("registered item not found")
+}
+
+func TestSyncFilesWritesLateRegisteredConfig(t *testing.T) {
+	dir := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(old) }()
+
+	mgr, err := defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var siteListen string
+	t.Setenv("SITECREATOR_SITE_LISTEN", "0.0.0.0:19528")
+	if err := mgr.Register(&siteListen, "SITECREATOR_SITE_LISTEN", "127.0.0.1:19528", "公开站点监听地址"); err != nil {
+		t.Fatal(err)
+	}
+	if siteListen != "0.0.0.0:19528" {
+		t.Fatalf("后注册配置应读取环境变量覆盖值，实际 %q", siteListen)
+	}
+	if err := mgr.SyncFiles(); err != nil {
+		t.Fatal(err)
+	}
+
+	envBytes, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envText := string(envBytes)
+	if !strings.Contains(envText, `SITECREATOR_SITE_LISTEN = "127.0.0.1:19528"`) {
+		t.Fatalf("生成的 .env 缺少后注册配置项或其默认值: %s", envText)
+	}
+	if strings.Contains(envText, "0.0.0.0:19528") {
+		t.Fatalf("环境变量覆盖值不应写入 .env: %s", envText)
+	}
+	defBytes, err := os.ReadFile(defaultEnvFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(defBytes), `SITECREATOR_SITE_LISTEN = "127.0.0.1:19528"`) {
+		t.Fatalf("default.env 缺少后注册配置项: %s", string(defBytes))
+	}
+}
+
+func TestSyncFilesPreservesExistingConfig(t *testing.T) {
+	dir := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(old) }()
+
+	initial := "EASYADMIN_LISTEN = \"0.0.0.0:19527\"\nSITECREATOR_SITE_LISTEN = \"0.0.0.0:19528\"\n"
+	if err := os.WriteFile(envFile, []byte(initial), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var siteListen string
+	if err := mgr.Register(&siteListen, "SITECREATOR_SITE_LISTEN", "127.0.0.1:19528", "公开站点监听地址"); err != nil {
+		t.Fatal(err)
+	}
+	if siteListen != "0.0.0.0:19528" {
+		t.Fatalf("已有 .env 配置应生效，实际 %q", siteListen)
+	}
+	if err := mgr.SyncFiles(); err != nil {
+		t.Fatal(err)
+	}
+	envBytes, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envText := string(envBytes)
+	if !strings.Contains(envText, `SITECREATOR_SITE_LISTEN = "0.0.0.0:19528"`) {
+		t.Fatalf("同步不应覆盖已有配置值: %s", envText)
+	}
+	if strings.Count(envText, "SITECREATOR_SITE_LISTEN =") != 1 {
+		t.Fatalf("同步不应重复追加已有配置项: %s", envText)
+	}
+}
+
+func TestSyncFilesDefaultSnapshotCoversAllRegisteredConfigs(t *testing.T) {
+	dir := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(old) }()
+
+	mgr, err := defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var siteKey string
+	if err := mgr.Register(&siteKey, "SITECREATOR_SITE_KEY", "demo", "站点项目标识"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.SyncFiles(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(defaultEnvFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, item := range mgr.List() {
+		if !strings.Contains(text, item.Key+" =") {
+			t.Fatalf("default.env 缺少已注册配置项 %s: %s", item.Key, text)
+		}
+	}
+	if _, ok := findItem(mgr.List(), "EASYADMIN_ADMIN"); ok {
+		t.Fatal("死配置 EASYADMIN_ADMIN 不应再被注册")
+	}
+	if strings.Contains(text, "EASYADMIN_ADMIN =") {
+		t.Fatalf("default.env 不应再生成 EASYADMIN_ADMIN: %s", text)
+	}
+}
+
+func TestConfigFileOverridesWorkingEnv(t *testing.T) {
+	dir := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(old) }()
+
+	if err := os.WriteFile(envFile, []byte("EASYADMIN_LISTEN = \"127.0.0.1:19527\"\nSITECREATOR_SITE_KEY = \"from-work-env\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	custom := filepath.Join(dir, "custom.env")
+	if err := os.WriteFile(custom, []byte("EASYADMIN_LISTEN = \"127.0.0.1:19999\"\nSITECREATOR_SITE_KEY = \"from-custom\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := defaultLoader([]string{"--config", custom})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mgr.Current().ListenAddr; got != "127.0.0.1:19999" {
+		t.Fatalf("--config 文件应覆盖工作目录 .env，实际 %q", got)
+	}
+	var siteKey string
+	if err := mgr.Register(&siteKey, "SITECREATOR_SITE_KEY", "demo", "站点项目标识"); err != nil {
+		t.Fatal(err)
+	}
+	if siteKey != "from-custom" {
+		t.Fatalf("后注册模块配置也应读取 --config 文件，实际 %q", siteKey)
+	}
+}
+
+func TestDataDirDrivesDefaultRuntimePaths(t *testing.T) {
+	dir := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(old) }()
+
+	runtimeDir := filepath.Join(dir, "runtime-data")
+	t.Setenv("EASYADMIN_DATA_DIR", runtimeDir)
+	mgr, err := defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := mgr.Current()
+	if want := filepath.ToSlash(filepath.Join(runtimeDir, "easyadmin.db")); cfg.DBDSN != want {
+		t.Fatalf("默认 SQLite DSN 应跟随数据目录，want=%q got=%q", want, cfg.DBDSN)
+	}
+	if want := filepath.ToSlash(filepath.Join(runtimeDir, "logs", "easyadmin.log")); cfg.LogFile != want {
+		t.Fatalf("默认日志路径应跟随数据目录，want=%q got=%q", want, cfg.LogFile)
+	}
+
+	customLog := filepath.Join(dir, "custom.log")
+	t.Setenv("EASYADMIN_LOG_FILE", customLog)
+	mgr, err = defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mgr.Current().LogFile; got != customLog {
+		t.Fatalf("显式日志路径不应被数据目录覆盖，want=%q got=%q", customLog, got)
+	}
+
+	t.Setenv("EASYADMIN_LOG_MAX_SIZE", "7")
+	mgr, err = defaultLoader([]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mgr.Current().LogMaxSize; got != 7 {
+		t.Fatalf("EASYADMIN_LOG_MAX_SIZE 未解析为整数 MB，want=7 got=%d", got)
+	}
 }
 
 // TestBareBoolFlagSurvivesReload 覆盖两个回归点：

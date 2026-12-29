@@ -8,6 +8,7 @@ import * as data from '../assets/core/data.js';
 import * as api from '../assets/core/api.js';
 import { flattenMenus, findByPath, firstPagePath } from '../assets/core/menu.js';
 import { parsePath, registerEntries, registeredEntries } from '../assets/core/router.js';
+import { parseDesktopTicket, takeDesktopTicket } from '../assets/core/desktop-login.js';
 
 async function withFetch(stub, fn) {
   const original = window.fetch;
@@ -130,6 +131,24 @@ suite('core', () => {
     api.configure({ onUnauthorized: null });
   });
 
+  test('登录接口 401 保留服务端错误提示且不触发会话失效回调', async () => {
+    let unauthorized = 0;
+    api.configure({ onUnauthorized: () => { unauthorized += 1; } });
+    const err = await withFetch(async () => new Response(JSON.stringify({
+      ok: false,
+      error: { code: 'AUTH_INVALID_CREDENTIALS', message: '用户名或密码错误' },
+      meta: { request_id: 'req-login' },
+    }), { status: 401 }), () => throws(() => api.post('/api/auth/login', {
+      username: 'admin', password: 'wrong',
+    })));
+    eq(err.status, 401);
+    eq(err.code, 'AUTH_INVALID_CREDENTIALS');
+    eq(err.message, '用户名或密码错误');
+    eq(err.requestId, 'req-login');
+    eq(unauthorized, 0);
+    api.configure({ onUnauthorized: null });
+  });
+
   test('menu 只从服务端结构派生，不认硬编码路径', () => {
     const menus = [
       { key: 'dashboard', title: '仪表盘', path: '/dashboard' },
@@ -164,5 +183,22 @@ suite('core', () => {
     registerEntries({ 'test.extra': () => Promise.resolve({ mount() {} }) });
     ok(registeredEntries().indexOf('test.extra') >= 0);
     await throws(() => registerEntries({ 'test.extra': () => Promise.resolve({ mount() {} }) }));
+  });
+
+  test('desktop-login 只认合法 fragment 票据并在读取后清除地址栏', () => {
+    eq(parseDesktopTicket('#desktop-login=abc_-123'), 'abc_-123');
+    eq(parseDesktopTicket('#desktop-login=bad value'), '');
+    eq(parseDesktopTicket('#other=1'), '');
+    eq(parseDesktopTicket(''), '');
+    const calls = [];
+    const win = {
+      location: { hash: '#desktop-login=ticket-1', pathname: '/', search: '?tab=agent' },
+      history: { replaceState: (_state, _title, url) => { calls.push(url); win.location.hash = ''; } },
+    };
+    eq(takeDesktopTicket(win), 'ticket-1');
+    eq(calls.length, 1);
+    eq(calls[0], '/?tab=agent');
+    eq(takeDesktopTicket(win), '');
+    eq(calls.length, 1);
   });
 });

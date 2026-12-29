@@ -52,6 +52,8 @@ type Manager interface {
 	RegisterWith(pval any, name, defval, title string, meta Meta, usage ...string) error
 	// SyncDefaultFile 将全部已注册配置项的默认值快照同步到工作目录 default.env（开发规范下即 bin/default.env，全量覆盖）。
 	SyncDefaultFile() error
+	// SyncFiles 同步全部配置文件：default.env 写全量默认值，活动配置文件补齐缺失配置项。
+	SyncFiles() error
 	// Set 运行期按注册名全名设值并广播
 	Set(name, value string) error
 	// List 列出全部已注册配置项元数据（含底座与各挂件），供管理接口输出。

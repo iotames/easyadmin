@@ -229,3 +229,8 @@ func (m *Module) MarkOrphanedPermissions(ctx context.Context, codes []string) er
 func (m *Module) RegisterPermission(ctx context.Context, code, name string) error {
 	return m.sys.RegisterPermission(ctx, code, name)
 }
+
+// IssueDesktopTicket 为最早创建的启用超级管理员签发一次性本机桌面登录票据。
+func (m *Module) IssueDesktopTicket(ctx context.Context) (string, error) {
+	return m.sys.IssueDesktopTicket(ctx)
+}

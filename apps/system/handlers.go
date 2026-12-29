@@ -22,6 +22,7 @@ func (s *System) registerRoutes(reg module.Registrar) error {
 	routes := []route{
 		{"POST /api/auth/setup", http.HandlerFunc(s.handleSetup)},
 		{"POST /api/auth/login", http.HandlerFunc(s.handleLogin)},
+		{"POST /api/auth/desktop-login", http.HandlerFunc(s.handleDesktopLogin)},
 		{"POST /api/auth/logout", s.protected("", s.handleLogout)},
 		{"GET /api/auth/me", s.protected("", s.handleMe)},
 		{"PUT /api/auth/password", s.protected("", s.handleChangePassword)},

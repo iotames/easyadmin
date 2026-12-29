@@ -29,7 +29,7 @@
 - 探针（非 API 前缀）：`/healthz`、`/readyz`
 - 元信息：`GET /api/meta`
 - 控制台：`GET /api/console/ping`
-- 认证：`POST /api/auth/setup`、`POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`PUT /api/auth/password`
+- 认证：`POST /api/auth/setup`、`POST /api/auth/login`、`POST /api/auth/desktop-login`、`POST /api/auth/logout`、`GET /api/auth/me`、`PUT /api/auth/password`
 - 用户：`GET/POST /api/system/users`、`GET/PUT /api/system/users/{id}`、`PUT /api/system/users/{id}/status`、`PUT /api/system/users/{id}/password`
 - 角色：`GET/POST /api/system/roles`、`GET/PUT/DELETE /api/system/roles/{id}`
 - 权限：`GET /api/system/permissions`

@@ -11,7 +11,9 @@ import { createRouter, registerEntries } from './router.js';
 import './pages.js';
 import { initTooltip } from '../components/tooltip.js';
 import { form } from '../components/form.js';
+import { takeDesktopTicket } from './desktop-login.js';
 
+let pendingDesktopTicket = '';
 let authViewActive = false;
 let unreachable = false;
 let layoutHandle = null;
@@ -241,6 +243,7 @@ async function mountApp(meta) {
 }
 
 export async function boot() {
+  if (!pendingDesktopTicket) pendingDesktopTicket = takeDesktopTicket();
   if (layoutHandle) {
     // 重新登录/重新加载 meta 时重建布局，避免残留上一个用户的状态。
     try { routerHandle && (await routerHandle.stop()); } catch (e) { /* 忽略 */ }
@@ -276,6 +279,7 @@ export async function boot() {
     return;
   }
   if (meta.initialized === false) {
+    pendingDesktopTicket = '';
     if ((meta.features || {}).auth === false) {
       renderAuthUnavailable(meta);
     } else {
@@ -284,9 +288,23 @@ export async function boot() {
     return;
   }
   if (!meta.user) {
+    if (pendingDesktopTicket) {
+      const ticket = pendingDesktopTicket;
+      pendingDesktopTicket = '';
+      try {
+        await post('/api/auth/desktop-login', { ticket });
+        authViewActive = false;
+        await boot();
+        return;
+      } catch (err) {
+        renderLogin('本机快捷登录已失效，请手动登录');
+        return;
+      }
+    }
     renderLogin('');
     return;
   }
+  pendingDesktopTicket = '';
   try {
     await mountApp(meta);
   } catch (err) {

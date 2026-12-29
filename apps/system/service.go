@@ -27,19 +27,20 @@ const sessionTTL = 12 * time.Hour
 
 // System 组合仓储、认证原语与审计，实现身份与授权用例。
 type System struct {
-	store         *Store
-	catalog       *httpapi.Catalog
-	csrf          *auth.CSRF
-	limiter       *auth.RateLimiter
-	recorder      audit.Recorder
-	adminPassword func() string
-	config        ConfigLister
-	fileStorage   *storage.Local
-	servers       *ServerService
-	taskStore     tasks.PersistStore
-	taskRegistry  *tasks.HandlerRegistry
-	taskCenter    *tasks.PersistedCenter
-	setupMu       sync.Mutex
+	store          *Store
+	catalog        *httpapi.Catalog
+	csrf           *auth.CSRF
+	limiter        *auth.RateLimiter
+	recorder       audit.Recorder
+	adminPassword  func() string
+	config         ConfigLister
+	fileStorage    *storage.Local
+	servers        *ServerService
+	taskStore      tasks.PersistStore
+	taskRegistry   *tasks.HandlerRegistry
+	taskCenter     *tasks.PersistedCenter
+	desktopTickets desktopTicketStore
+	setupMu        sync.Mutex
 }
 
 // NewSystem 创建系统服务。

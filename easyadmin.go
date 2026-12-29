@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -48,6 +49,15 @@ type App struct {
 	factories     []ModuleFactory
 	assets        fs.FS
 	systemOptions []system.Option
+	ready         func(ctx context.Context, info ReadyInfo)
+}
+
+// ReadyInfo 描述 HTTP 服务已开始监听后的本机接入信息。
+type ReadyInfo struct {
+	// BaseURL 是本机可达的管理后台根地址，监听 0.0.0.0/:: 时已替换为 127.0.0.1。
+	BaseURL string
+	// DesktopTicket 为最早创建的启用超级管理员签发一次性本机登录票据；无可用超管时返回错误。
+	DesktopTicket func(ctx context.Context) (string, error)
 }
 
 // RuntimeDeps 是框架托管资源的类型化集合；实例由唯一组合根创建并持有，
@@ -117,6 +127,13 @@ func (a *App) DisableSystemPages(ids ...string) *App {
 	return a
 }
 
+// WithReady 登记监听就绪回调：net.Listen 成功且 HTTP 服务开始接受请求后调用一次。
+// 回调在独立 goroutine 中执行，不得阻塞服务主循环；监听失败不会触发。
+func (a *App) WithReady(fn func(ctx context.Context, info ReadyInfo)) *App {
+	a.ready = fn
+	return a
+}
+
 // Run 完成配置加载、数据库打开、模块登记、HTTP 监听与优雅停机。
 // 命令行参数取 os.Args[1:]（conf 支持 --listen、--data-dir 等）。
 func (a *App) Run(ctx context.Context) error {
@@ -163,13 +180,22 @@ func sqliteDSN(cfg *conf.Config) (string, error) {
 }
 
 // run 是装配主链：加载配置 → 打开数据库 → 装配运营设施 → 登记模块 → 服务与停机。
-func run(args []string, parent context.Context, app *App) error {
+func run(args []string, parent context.Context, app *App) (runErr error) {
 	manager, err := conf.Load(args)
 	if err != nil {
 		return fmt.Errorf("加载配置: %w", err)
 	}
 	cfg := manager.Current()
-	logger := logx.New(cfg.LogLevel)
+	logger, err := logx.NewWithConfig(logx.Config{
+		Level:     cfg.LogLevel,
+		ToFile:    cfg.LogToFile,
+		File:      cfg.LogFile,
+		MaxSizeMB: cfg.LogMaxSize,
+	})
+	if err != nil {
+		return fmt.Errorf("初始化日志: %w", err)
+	}
+	defer func() { runErr = errors.Join(runErr, logger.Close()) }()
 
 	dsn := cfg.DBDSN
 	if cfg.DBDriver == "sqlite" {
@@ -242,6 +268,9 @@ func run(args []string, parent context.Context, app *App) error {
 	if err := runtime.Declare(declareReg); err != nil {
 		return fmt.Errorf("声明模块配置: %w", err)
 	}
+	if err := manager.SyncFiles(); err != nil {
+		return fmt.Errorf("同步配置文件: %w", err)
+	}
 	if err := runtime.Register(NewRegistrar(router, catalog)); err != nil {
 		return fmt.Errorf("登记模块资源: %w", err)
 	}
@@ -292,8 +321,14 @@ func run(args []string, parent context.Context, app *App) error {
 			serveErr <- err
 		}
 	}()
+	if app.ready != nil {
+		info := ReadyInfo{
+			BaseURL:       localBaseURL(listener.Addr()),
+			DesktopTicket: sysModule.IssueDesktopTicket,
+		}
+		go app.ready(ctx, info)
+	}
 
-	var runErr error
 	select {
 	case <-ctx.Done():
 		logger.Info("收到退出信号，开始优雅停机")
@@ -306,4 +341,24 @@ func run(args []string, parent context.Context, app *App) error {
 	shutdownErr := errors.Join(runErr, server.Shutdown(shutdownCtx), runtime.Stop(shutdownCtx))
 	sched.Stop()
 	return shutdownErr
+}
+
+// localBaseURL 由监听地址还原本机可访问的管理后台根地址。
+func localBaseURL(addr net.Addr) string {
+	host, port := "127.0.0.1", ""
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		if a.IP != nil && !a.IP.IsUnspecified() {
+			host = a.IP.String()
+		}
+		port = strconv.Itoa(a.Port)
+	default:
+		if h, p, err := net.SplitHostPort(addr.String()); err == nil {
+			if ip := net.ParseIP(h); ip != nil && !ip.IsUnspecified() {
+				host = h
+			}
+			port = p
+		}
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
