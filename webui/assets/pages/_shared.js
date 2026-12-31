@@ -1,9 +1,10 @@
 /** 页面共享的小工具：只做展示与转义，不访问 API。 */
 import { esc } from '../core/dom.js';
+import { errorText } from '../core/api.js';
 import { badgeHTML } from '../components/badge.js';
 
 export function errText(err) {
-  return err && err.message ? err.message : String(err);
+  return errorText(err);
 }
 
 export function userStatusBadge(status) {

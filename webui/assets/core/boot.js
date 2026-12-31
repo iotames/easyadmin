@@ -1,6 +1,6 @@
 /** 启动流程：主题 → /api/meta → 初始化 / 登录 / 主布局 → 路由。 */
 import { esc } from './dom.js';
-import { api, get, post, configure, setCsrfToken, exists } from './api.js';
+import { api, get, post, configure, setCsrfToken, exists, errorText } from './api.js';
 import { notify, clearToasts } from './notify.js';
 import { store } from './store.js';
 import { createPerm } from './perm.js';
@@ -20,6 +20,7 @@ let layoutHandle = null;
 let routerHandle = null;
 let menuDispose = null;
 let appEntriesLoaded = false;
+let lastMeta = null;
 
 async function loadAppEntries() {
   if (appEntriesLoaded) return;
@@ -55,8 +56,44 @@ function appEl() {
   return document.getElementById('app');
 }
 
+function appName(meta) {
+  return (meta && meta.app && meta.app.name) || 'EasyAdmin';
+}
+
 function renderBrand(name) {
   return '<div class="login-brand"><span class="brand-name">' + esc(name || 'EasyAdmin') + '</span></div>';
+}
+
+function showAuthAlert(formEl, message) {
+  if (!formEl) return;
+  const alertEl = formEl.querySelector('.login-error');
+  if (!alertEl) return;
+  alertEl.textContent = message || '';
+  alertEl.hidden = !message;
+}
+
+function clearAuthForm(formEl) {
+  if (!formEl) return;
+  formEl.querySelectorAll('[data-field]').forEach((row) => {
+    const box = row.querySelector('.form-error');
+    if (box) {
+      box.hidden = true;
+      box.textContent = '';
+    }
+    row.querySelectorAll('[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
+  });
+  showAuthAlert(formEl, '');
+}
+
+function focusFirstInvalid(formEl) {
+  form.focusFirstError(formEl);
+}
+
+function showAuthErrors(formEl, err, fields) {
+  const mapped = fields && typeof fields === 'object' ? fields : null;
+  if (mapped) form.applyFieldErrors(formEl, mapped);
+  showAuthAlert(formEl, errorText(err));
+  focusFirstInvalid(formEl);
 }
 
 function renderLogin(message) {
@@ -65,19 +102,20 @@ function renderLogin(message) {
   const app = appEl();
   app.innerHTML =
     '<div class="login-body"><div class="login-card">' +
-    renderBrand('EasyAdmin') +
+    renderBrand(appName(lastMeta)) +
     '<div class="login-title">登录</div>' +
     '<div class="login-hint">请输入管理员账号与密码</div>' +
-    (message ? '<div class="form-error" style="margin-bottom:12px">' + esc(message) + '</div>' : '') +
-    '<form id="login-form" autocomplete="off">' +
+    (message ? '<div class="login-error" role="status" style="margin:0 0 14px">' + esc(message) + '</div>' : '') +
+    '<form id="login-form" autocomplete="off" novalidate>' +
     form.field({
-      label: '用户名', field: 'username',
+      label: '用户名', field: 'username', required: true,
       control: form.input({ id: 'login-username', attrs: { name: 'username', autocomplete: 'username' }, placeholder: '用户名' }),
     }) +
     form.field({
-      label: '密码', field: 'password',
+      label: '密码', field: 'password', required: true,
       control: form.input({ id: 'login-password', type: 'password', attrs: { name: 'password', autocomplete: 'current-password' }, placeholder: '密码' }),
     }) +
+    '<div class="login-error" role="alert" hidden style="margin:0 0 12px"></div>' +
     '<button class="btn btn-primary btn-block" type="submit">登录</button>' +
     '</form>' +
     '<div class="form-hint" style="margin-top:16px">账号或密码错误时不会提示具体是哪一项，以避免枚举账号。</div>' +
@@ -93,19 +131,27 @@ async function submitLogin(event) {
   event.preventDefault();
   const formEl = event.currentTarget;
   const button = formEl.querySelector('button[type="submit"]');
+  clearAuthForm(formEl);
   const values = form.readForm(formEl);
-  if (!values.username || !values.password) {
-    notify.error('请输入用户名和密码后重试');
+  const username = String(values.username || '').trim();
+  const password = String(values.password || '');
+  const fields = {};
+  if (!username) fields.username = ['请输入用户名'];
+  if (!password) fields.password = ['请输入密码'];
+  if (Object.keys(fields).length) {
+    form.applyFieldErrors(formEl, fields);
+    showAuthAlert(formEl, '请填写用户名和密码后重试');
+    focusFirstInvalid(formEl);
     return;
   }
   button.disabled = true;
   button.textContent = '登录中…';
   try {
-    await post('/api/auth/login', { username: values.username, password: values.password });
+    await post('/api/auth/login', { username, password });
     authViewActive = false;
     await boot();
   } catch (err) {
-    notify.error(err && err.message ? err.message : String(err));
+    showAuthErrors(formEl, err, err && err.details ? err.details.fields : null);
     button.disabled = false;
     button.textContent = '登录';
   }
@@ -115,33 +161,46 @@ function renderAuthUnavailable(meta) {
   authViewActive = true;
   clearToasts();
   const app = appEl();
-  const appName = (meta && meta.app && meta.app.name) || 'EasyAdmin';
   app.innerHTML =
     '<div class="login-body"><div class="login-card">' +
-    renderBrand(appName) +
-    '<div class="login-title">系统尚未初始化</div>' +
-    '<div class="login-hint">当前版本只交付最小运行骨架，管理员初始化与登录将在 P02 提供。</div>' +
-    '<div class="form-hint" style="margin-top:16px">服务端已正常启动，此页面不是部署故障。</div>' +
+    renderBrand(appName(meta)) +
+    '<div class="login-title">认证未启用</div>' +
+    '<div class="login-hint">当前服务未启用登录认证，管理后台无法进入。请联系部署人员检查认证配置后重启服务。</div>' +
     '</div></div>';
 }
 function renderSetup(meta) {
   authViewActive = true;
   clearToasts();
   const app = appEl();
-  const appName = (meta.app && meta.app.name) || 'EasyAdmin';
   app.innerHTML =
     '<div class="login-body"><div class="login-card">' +
-    renderBrand(appName) +
+    renderBrand(appName(meta)) +
     '<div class="login-title">首次初始化</div>' +
     '<div class="login-hint">系统尚未初始化。创建第一个管理员账号后即可进入后台。</div>' +
-    '<form id="setup-form" autocomplete="off">' +
-    form.field({ label: '用户名', field: 'username', control: form.input({ id: 'setup-username', attrs: { name: 'username' }, placeholder: 'admin' }) }) +
-    form.field({ label: '显示名称', field: 'display_name', control: form.input({ id: 'setup-display', attrs: { name: 'display_name' }, placeholder: '管理员' }) }) +
-    form.field({ label: '密码', field: 'password', control: form.input({ id: 'setup-password', type: 'password', attrs: { name: 'password' }, placeholder: '至少 8 位' }) }) +
-    form.field({ label: '确认密码', field: 'confirm', control: form.input({ id: 'setup-confirm', type: 'password', attrs: { name: 'confirm' }, placeholder: '再次输入密码' }) }) +
+    '<form id="setup-form" autocomplete="off" novalidate>' +
+    form.field({
+      label: '用户名', field: 'username', required: true,
+      control: form.input({ id: 'setup-username', attrs: { name: 'username', autocomplete: 'username' }, placeholder: '例如 admin' }),
+      hint: '登录账号，创建后不可修改',
+    }) +
+    form.field({
+      label: '显示名称', field: 'display_name',
+      control: form.input({ id: 'setup-display', attrs: { name: 'display_name', autocomplete: 'nickname' }, placeholder: '管理员' }),
+      hint: '选填，留空将使用用户名',
+    }) +
+    form.field({
+      label: '密码', field: 'password', required: true,
+      control: form.input({ id: 'setup-password', type: 'password', attrs: { name: 'password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }),
+      hint: '至少 8 位字符',
+    }) +
+    form.field({
+      label: '确认密码', field: 'confirm', required: true,
+      control: form.input({ id: 'setup-confirm', type: 'password', attrs: { name: 'confirm', autocomplete: 'new-password' }, placeholder: '再次输入密码' }),
+    }) +
+    '<div class="login-error" role="alert" hidden style="margin:0 0 12px"></div>' +
     '<button class="btn btn-primary btn-block" type="submit">创建管理员</button>' +
     '</form>' +
-    '<div class="form-hint" style="margin-top:16px">非回环地址初始化需要服务端已配置初始口令；若无法提交，请查看服务端日志。</div>' +
+    '<div class="form-hint" style="margin-top:16px">仅本机访问可直接创建；如从其他设备访问，需使用服务端配置的初始口令作为管理员密码。创建成功后会自动登录。</div>' +
     '</div></div>';
   const formEl = document.getElementById('setup-form');
   if (formEl) formEl.addEventListener('submit', submitSetup);
@@ -153,27 +212,40 @@ async function submitSetup(event) {
   event.preventDefault();
   const formEl = event.currentTarget;
   const button = formEl.querySelector('button[type="submit"]');
+  clearAuthForm(formEl);
   const values = form.readForm(formEl);
-  if (!values.username || !values.password) {
-    notify.error('用户名和密码不能为空');
-    return;
-  }
-  if (values.password !== values.confirm) {
-    notify.error('两次输入的密码不一致，请重新确认');
+  const username = String(values.username || '').trim();
+  const displayName = String(values.display_name || '').trim();
+  const password = String(values.password || '');
+  const confirm = String(values.confirm || '');
+  const fields = {};
+  if (!username) fields.username = ['请输入用户名'];
+  if (!password) fields.password = ['请输入密码'];
+  else if (password.length < 8) fields.password = ['密码长度至少 8 位'];
+  if (!confirm) fields.confirm = ['请再次输入密码'];
+  else if (password && confirm !== password) fields.confirm = ['两次输入的密码不一致'];
+  if (Object.keys(fields).length) {
+    form.applyFieldErrors(formEl, fields);
+    showAuthAlert(formEl, Object.keys(fields).map((key) => fields[key][0]).join('；'));
+    focusFirstInvalid(formEl);
     return;
   }
   button.disabled = true;
   button.textContent = '创建中…';
   try {
     await post('/api/auth/setup', {
-      username: values.username,
-      display_name: values.display_name || values.username,
-      password: values.password,
+      username,
+      display_name: displayName || username,
+      password,
     });
     authViewActive = false;
     await boot();
   } catch (err) {
-    notify.error(err && err.message ? err.message : String(err));
+    if (err && err.code === 'SYSTEM_ALREADY_INITIALIZED') {
+      await boot();
+      return;
+    }
+    showAuthErrors(formEl, err, err && err.details ? err.details.fields : null);
     button.disabled = false;
     button.textContent = '创建管理员';
   }
@@ -184,7 +256,7 @@ function renderFatal(err) {
   const requestId = err && err.requestId ? '请求编号：' + err.requestId : '';
   app.innerHTML =
     '<div class="login-body"><div class="login-card">' +
-    renderBrand('EasyAdmin') +
+    renderBrand(appName(lastMeta)) +
     '<div class="login-title">无法连接管理服务</div>' +
     '<div class="empty">' + esc(err && err.message ? err.message : String(err)) +
     (requestId ? '<br><span class="muted">' + esc(requestId) + '</span>' : '') + '</div>' +
@@ -278,6 +350,7 @@ export async function boot() {
     renderFatal(new Error('服务端 /api/meta 返回空数据'));
     return;
   }
+  lastMeta = meta;
   if (meta.initialized === false) {
     pendingDesktopTicket = '';
     if ((meta.features || {}).auth === false) {

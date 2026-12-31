@@ -2,6 +2,7 @@
 import { esc } from '../../../core/dom.js';
 import { fmtDateTime, fmtBytes } from '../../../core/format.js';
 import { createDataTable } from '../../../components/data-table.js';
+import { confirmDialog } from '../../../components/modal.js';
 import { bindActions } from '../../../core/dom.js';
 import { errText } from '../../_shared.js';
 
@@ -65,7 +66,8 @@ export async function mount(ctx) {
   const off = bindActions(ctx.el, {
     'file-reload': () => load(),
     'file-delete': async (el) => {
-      if (!window.confirm('确认软删该文件记录？')) return;
+      const ok = await confirmDialog({ title: '删除文件', message: '确认软删该文件记录？', danger: true, confirmText: '删除' });
+      if (!ok || !alive) return;
       try {
         await ctx.api.del('/api/system/files/' + el.dataset.id);
         ctx.notify.success('已软删');

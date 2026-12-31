@@ -39,13 +39,18 @@ suite('components', () => {
     contains(form.radio({ name: 'r', options: [['1', '一']], selected: '1' }), 'checked');
   });
 
-  test('form.applyFieldErrors 映射 422 字段并返回未映射项', () => {
-    const box = host(form.field({ label: '邮箱', field: 'profile.email', control: form.input({}) }));
+  test('form.applyFieldErrors 映射 422 字段、标记 aria-invalid 并返回未映射项', () => {
+    const box = host(form.field({ label: '邮箱', field: 'profile.email', control: form.input({ attrs: { name: 'email' } }) }));
     const unmapped = form.applyFieldErrors(box, { 'profile.email': ['格式错误'], other: ['无控件'] });
     deepEq(unmapped, ['other']);
     const err = box.querySelector('[data-field="profile.email"] .form-error');
     ok(err && !err.hidden);
     eq(err.textContent, '格式错误');
+    eq(err.getAttribute('role'), 'alert');
+    eq(box.querySelector('input').getAttribute('aria-invalid'), 'true');
+    form.applyFieldErrors(box, {});
+    ok(box.querySelector('[data-field="profile.email"] .form-error').hidden);
+    ok(!box.querySelector('input').hasAttribute('aria-invalid'));
     box.remove();
   });
 

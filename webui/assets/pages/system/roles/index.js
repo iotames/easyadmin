@@ -88,12 +88,12 @@ export async function mount(ctx) {
           return;
         }
         const values = form.readForm(formEl);
-        if (!values.name) {
-          ctx.notify.error('角色名称不能为空');
-          return;
-        }
-        if (!editing && !values.code) {
-          ctx.notify.error('角色编码不能为空');
+        const localFields = {};
+        if (!String(values.name || '').trim()) localFields.name = ['角色名称不能为空'];
+        if (!editing && !String(values.code || '').trim()) localFields.code = ['角色编码不能为空'];
+        if (Object.keys(localFields).length) {
+          form.applyFieldErrors(formEl, localFields);
+          form.focusFirstError(formEl);
           return;
         }
         saveBtn.disabled = true;

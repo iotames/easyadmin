@@ -2,6 +2,7 @@
 import { esc, bindActions } from '../../../core/dom.js';
 import { createDataTable } from '../../../components/data-table.js';
 import { badgeHTML } from '../../../components/badge.js';
+import { confirmDialog } from '../../../components/modal.js';
 import { errText } from '../../_shared.js';
 
 let cleanup = null;
@@ -80,7 +81,8 @@ export async function mount(ctx) {
       }
     },
     'server-del': async (el) => {
-      if (!window.confirm('确认删除该服务器记录？')) return;
+      const ok = await confirmDialog({ title: '删除服务器', message: '确认删除该服务器记录？', danger: true, confirmText: '删除' });
+      if (!ok || !alive) return;
       try {
         await ctx.api.del('/api/system/servers/' + el.dataset.id);
         ctx.notify.success('已删除');

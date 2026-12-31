@@ -92,7 +92,7 @@ export async function mount(ctx) {
         control: form.input({ attrs: { name: 'display_name', value: row ? row.display_name : '' } }),
       }) +
       (editing ? '' :
-        form.field({ label: '初始密码', field: 'password', required: true, control: form.input({ type: 'password', attrs: { name: 'password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
+        form.field({ label: '初始密码', field: 'password', required: true, hint: '至少 8 位字符', control: form.input({ type: 'password', attrs: { name: 'password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
         form.field({ label: '确认密码', field: 'confirm', required: true, control: form.input({ type: 'password', attrs: { name: 'confirm', autocomplete: 'new-password' } }) })) +
       form.field({ label: '角色', field: 'roles', control: form.checkList(roleOptionsHTML(roles, selected)) }) +
       '</form>';
@@ -107,16 +107,17 @@ export async function mount(ctx) {
         return;
       }
       const values = form.readForm(formEl);
-      if (!values.display_name) {
-        ctx.notify.error('显示名不能为空');
-        return;
+      const localFields = {};
+      if (!String(values.display_name || '').trim()) localFields.display_name = ['显示名不能为空'];
+      if (!editing) {
+        if (!String(values.username || '').trim()) localFields.username = ['请输入用户名'];
+        if (!values.password) localFields.password = ['请输入初始密码'];
+        else if (values.password.length < 8) localFields.password = ['密码长度至少 8 位'];
+        if (values.password && values.password !== values.confirm) localFields.confirm = ['两次输入的密码不一致'];
       }
-      if (!editing && (!values.username || !values.password)) {
-        ctx.notify.error('用户名与初始密码不能为空');
-        return;
-      }
-      if (!editing && values.password !== values.confirm) {
-        ctx.notify.error('两次输入的密码不一致');
+      if (Object.keys(localFields).length) {
+        form.applyFieldErrors(formEl, localFields);
+        form.focusFirstError(formEl);
         return;
       }
       saveBtn.disabled = true;
@@ -148,7 +149,7 @@ export async function mount(ctx) {
 
   function openReset(row) {
     const body = '<form id="reset-form">' +
-      form.field({ label: '新密码', field: 'new_password', required: true, control: form.input({ type: 'password', attrs: { name: 'new_password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
+      form.field({ label: '新密码', field: 'new_password', required: true, hint: '至少 8 位字符', control: form.input({ type: 'password', attrs: { name: 'new_password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
       form.field({ label: '确认密码', field: 'confirm', required: true, control: form.input({ type: 'password', attrs: { name: 'confirm', autocomplete: 'new-password' } }) }) +
       '</form>';
     const overlay = openModal({ title: '重置密码 · ' + row.username, width: 460, body, footer: overlayFooter() });
@@ -162,12 +163,13 @@ export async function mount(ctx) {
         return;
       }
       const values = form.readForm(formEl);
-      if (!values.new_password) {
-        ctx.notify.error('新密码不能为空');
-        return;
-      }
-      if (values.new_password !== values.confirm) {
-        ctx.notify.error('两次输入的密码不一致');
+      const localFields = {};
+      if (!values.new_password) localFields.new_password = ['新密码不能为空'];
+      else if (values.new_password.length < 8) localFields.new_password = ['密码长度至少 8 位'];
+      if (values.new_password && values.new_password !== values.confirm) localFields.confirm = ['两次输入的密码不一致'];
+      if (Object.keys(localFields).length) {
+        form.applyFieldErrors(formEl, localFields);
+        form.focusFirstError(formEl);
         return;
       }
       saveBtn.disabled = true;

@@ -20,6 +20,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 把错误转换成可展示给用户的文本：优先展开 422 的 details.fields，
+ * 避免只显示笼统的“请求字段校验失败”。
+ */
+export function errorText(err) {
+  if (!err) return '未知错误';
+  const fields = err.details && err.details.fields;
+  if (fields && typeof fields === 'object') {
+    const messages = [];
+    Object.keys(fields).forEach((path) => {
+      const list = Array.isArray(fields[path]) ? fields[path] : [fields[path]];
+      list.forEach((item) => {
+        const text = String(item || '').trim();
+        if (text && messages.indexOf(text) < 0) messages.push(text);
+      });
+    });
+    if (messages.length) return messages.join('；');
+  }
+  return err.message ? String(err.message) : String(err);
+}
+
 const DEFAULT_TIMEOUT_MS = 15000;
 const loading = { count: 0, host: null, label: null };
 
@@ -229,5 +250,5 @@ export function del(path, options) {
   return request('DELETE', path, options);
 }
 
-export const api = { get, post, put, patch, del, request, exists, configure, setCsrfToken, getCsrfToken, setUnauthorizedHandler, ApiError };
+export const api = { get, post, put, patch, del, request, exists, configure, setCsrfToken, getCsrfToken, setUnauthorizedHandler, ApiError, errorText };
 export default api;

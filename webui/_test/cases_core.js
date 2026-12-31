@@ -121,6 +121,19 @@ suite('core', () => {
     deepEq(err.details.fields.email, ['格式错误']);
   });
 
+  test('api.errorText 展开 422 字段错误并去重，无字段时退回 message', () => {
+    eq(api.errorText({
+      message: '请求字段校验失败',
+      details: { fields: { password: ['密码长度至少 8 位'], confirm: ['密码长度至少 8 位'] } },
+    }), '密码长度至少 8 位');
+    eq(api.errorText({
+      message: '请求字段校验失败',
+      details: { fields: { username: ['用户名不能为空'], display_name: ['显示名称不能为空'] } },
+    }), '用户名不能为空；显示名称不能为空');
+    eq(api.errorText({ message: '用户名或密码错误', details: {} }), '用户名或密码错误');
+    eq(api.errorText(null), '未知错误');
+  });
+
   test('api 401 触发入口失效回调但仍抛错', async () => {
     let unauthorized = 0;
     api.configure({ onUnauthorized: () => { unauthorized += 1; } });

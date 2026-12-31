@@ -152,13 +152,16 @@ export function applyFieldErrors(host, fields) {
   if (!host) return Object.keys(fields || {});
   host.querySelectorAll('[data-field]').forEach((row) => {
     const box = row.querySelector('.form-error');
-    if (!box) return;
-    box.hidden = true;
-    box.textContent = '';
+    if (box) {
+      box.hidden = true;
+      box.textContent = '';
+    }
+    row.querySelectorAll('[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
   });
   Object.keys(fields || {}).forEach((path) => {
     const row = host.querySelector('[data-field="' + path.replace(/"/g, '\\"') + '"]');
-    const messages = Array.isArray(fields[path]) ? fields[path] : [String(fields[path])];
+    const messages = (Array.isArray(fields[path]) ? fields[path] : [String(fields[path])])
+      .map((item) => String(item || '').trim()).filter(Boolean);
     if (!row) { unmapped.push(path); return; }
     let box = row.querySelector('.form-error');
     if (!box) {
@@ -167,12 +170,22 @@ export function applyFieldErrors(host, fields) {
       row.appendChild(box);
     }
     box.hidden = false;
+    box.setAttribute('role', 'alert');
     box.textContent = messages.join('；');
+    const control = row.querySelector('input, select, textarea');
+    if (control) control.setAttribute('aria-invalid', 'true');
   });
   return unmapped;
 }
 
+/** 聚焦表单中第一个被标记为无效的控件。 */
+export function focusFirstError(host) {
+  if (!host) return;
+  const control = host.querySelector('[aria-invalid="true"]');
+  if (control) control.focus();
+}
+
 export const form = {
-  input, select, checkbox, radio, textarea, field, readForm, applyFieldErrors,
+  input, select, checkbox, radio, textarea, field, readForm, applyFieldErrors, focusFirstError,
   switch: switchControl, search, inline, checkList, label, hint,
 };

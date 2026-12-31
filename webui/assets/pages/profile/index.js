@@ -22,7 +22,7 @@ function passwordFormHTML() {
   return '<div class="card"><div class="card-title">修改密码<span class="card-sub">修改后其他会话失效</span></div>' +
     '<form id="profile-password">' +
     form.field({ label: '原密码', field: 'old_password', required: true, control: form.input({ type: 'password', attrs: { name: 'old_password', autocomplete: 'current-password' } }) }) +
-    form.field({ label: '新密码', field: 'new_password', required: true, control: form.input({ type: 'password', attrs: { name: 'new_password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
+    form.field({ label: '新密码', field: 'new_password', required: true, hint: '至少 8 位字符', control: form.input({ type: 'password', attrs: { name: 'new_password', autocomplete: 'new-password' }, placeholder: '至少 8 位' }) }) +
     form.field({ label: '确认新密码', field: 'confirm', required: true, control: form.input({ type: 'password', attrs: { name: 'confirm', autocomplete: 'new-password' } }) }) +
     '<button class="btn btn-primary" type="submit">保存新密码</button>' +
     '</form></div>';
@@ -46,12 +46,14 @@ export async function mount(ctx) {
     const formEl = event.currentTarget;
     const button = formEl.querySelector('button[type="submit"]');
     const values = form.readForm(formEl);
-    if (!values.old_password || !values.new_password) {
-      ctx.notify.error('请填写原密码与新密码');
-      return;
-    }
-    if (values.new_password !== values.confirm) {
-      ctx.notify.error('两次输入的新密码不一致');
+    const localFields = {};
+    if (!values.old_password) localFields.old_password = ['请输入原密码'];
+    if (!values.new_password) localFields.new_password = ['请输入新密码'];
+    else if (values.new_password.length < 8) localFields.new_password = ['密码长度至少 8 位'];
+    if (values.new_password && values.new_password !== values.confirm) localFields.confirm = ['两次输入的新密码不一致'];
+    if (Object.keys(localFields).length) {
+      form.applyFieldErrors(formEl, localFields);
+      form.focusFirstError(formEl);
       return;
     }
     button.disabled = true;
